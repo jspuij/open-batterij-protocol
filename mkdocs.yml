@@ -1,0 +1,85 @@
+site_name: Open Batterij Protocol (OBP)
+site_description: Open standaard en referentie-implementaties om aan te tonen welke netstroom via een thuisbatterij is teruggeleverd en dus te veel belast wordt.
+docs_dir: docs
+site_url: https://jspuij.github.io/open-batterij-protocol/
+repo_url: https://github.com/jspuij/open-batterij-protocol
+repo_name: open-batterij-protocol
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; 2026 De OBP-auteurs — MIT-licentie
+theme:
+  name: material
+  language: nl
+  features:
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      toggle: { icon: material/weather-night, name: Donker }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      toggle: { icon: material/weather-sunny, name: Licht }
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.details
+  - pymdownx.highlight: { anchor_linenums: true }
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed: { alternate_style: true }
+  - pymdownx.arithmatex: { generic: true }
+extra_javascript:
+  - assets/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+nav:
+  - Home: index.md
+  - Achtergrond: achtergrond.md
+  - Architectuur: architectuur.md
+  - Protocol:
+      - Overzicht: protocol/index.md
+      - Kwartierrecords: protocol/records.md
+      - Keten, epochs en gaten: protocol/keten.md
+      - Kanalen en statussen: protocol/kanalen.md
+      - Meetblokken: protocol/meetblokken.md
+      - Transport, acks en beveiliging: protocol/transport.md
+      - Testvectoren: protocol/testvectoren.md
+  - Rekenregels:
+      - Correctie (pot-methode): rekenregels/index.md
+      - PV-bovengrens: rekenregels/pv-bovengrens.md
+      - Validatie en zekerheid: rekenregels/validatie.md
+      - Maandmethode ter vergelijking: rekenregels/maandmethode.md
+  - Knooppunt:
+      - Overzicht: knooppunt/index.md
+      - Installatie: knooppunt/installatie.md
+      - Configuratie en tokens: knooppunt/configuratie.md
+      - Lees-API: knooppunt/lees-api.md
+      - Opslag en schema: knooppunt/opslag.md
+      - Beveiliging en beheer: knooppunt/beheer.md
+  - Firmware (meetkastje):
+      - Overzicht: firmware/index.md
+      - Bouwen en flashen: firmware/bouwen.md
+      - Console en instellingen: firmware/console.md
+      - Enphase Envoy: firmware/envoy.md
+  - Home Assistant:
+      - Integratie: home-assistant/index.md
+      - Entiteiten en statistieken: home-assistant/entiteiten.md
+      - Voorlopige correctie: home-assistant/correctie.md
+      - Kaarten: home-assistant/kaarten.md
+  - Status en roadmap: status.md
+  - Woordenlijst: woordenlijst.md
