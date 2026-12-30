@@ -16,7 +16,10 @@ Deze pagina beschrijft hoe je het knooppunt bouwt en uitrolt als systemd-dienst 
 Vanuit de map `node/` van de repository:
 
 ```sh
-# tests draaien (optioneel, aanbevolen)
+git clone https://github.com/jspuij/open-batterij-protocol.git
+cd open-batterij-protocol/node
+
+# tests draaien (optioneel, aanbevolen; gebruikt ../testvectors)
 dotnet test
 
 # self-contained bouwen voor Linux x64 (geen .NET-runtime nodig op de doelmachine)

@@ -1,0 +1,137 @@
+[
+  {
+    "name": "uint-0",
+    "hex": "00",
+    "diag": "0"
+  },
+  {
+    "name": "uint-23",
+    "hex": "17",
+    "diag": "23"
+  },
+  {
+    "name": "uint-24",
+    "hex": "1818",
+    "diag": "24"
+  },
+  {
+    "name": "uint-255",
+    "hex": "18ff",
+    "diag": "255"
+  },
+  {
+    "name": "uint-256",
+    "hex": "190100",
+    "diag": "256"
+  },
+  {
+    "name": "uint-65535",
+    "hex": "19ffff",
+    "diag": "65535"
+  },
+  {
+    "name": "uint-65536",
+    "hex": "1a00010000",
+    "diag": "65536"
+  },
+  {
+    "name": "uint-4294967295",
+    "hex": "1affffffff",
+    "diag": "4294967295"
+  },
+  {
+    "name": "uint-4294967296",
+    "hex": "1b0000000100000000",
+    "diag": "4294967296"
+  },
+  {
+    "name": "uint-max",
+    "hex": "1bffffffffffffffff",
+    "diag": "18446744073709551615"
+  },
+  {
+    "name": "nint-1",
+    "hex": "20",
+    "diag": "-1"
+  },
+  {
+    "name": "nint-24",
+    "hex": "37",
+    "diag": "-24"
+  },
+  {
+    "name": "nint-25",
+    "hex": "3818",
+    "diag": "-25"
+  },
+  {
+    "name": "nint-256",
+    "hex": "38ff",
+    "diag": "-256"
+  },
+  {
+    "name": "nint-257",
+    "hex": "390100",
+    "diag": "-257"
+  },
+  {
+    "name": "nint-int64-min",
+    "hex": "3b7fffffffffffffff",
+    "diag": "-9223372036854775808"
+  },
+  {
+    "name": "text-empty",
+    "hex": "60",
+    "diag": "\u0022\u0022"
+  },
+  {
+    "name": "text-a",
+    "hex": "6161",
+    "diag": "\u0022a\u0022"
+  },
+  {
+    "name": "text-unicode",
+    "hex": "65c3a9e282ac",
+    "diag": "\u0022\u00E9\u20AC\u0022"
+  },
+  {
+    "name": "bytes-empty",
+    "hex": "40",
+    "diag": "h\u0027\u0027"
+  },
+  {
+    "name": "bytes-32",
+    "hex": "5820000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "diag": "h\u0027000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\u0027"
+  },
+  {
+    "name": "null",
+    "hex": "f6",
+    "diag": "null"
+  },
+  {
+    "name": "array-empty",
+    "hex": "80",
+    "diag": "[]"
+  },
+  {
+    "name": "array-nested",
+    "hex": "8301820222f6",
+    "diag": "[1, [2, -3], null]"
+  },
+  {
+    "name": "map-uint-unsorted",
+    "hex": "a4170318180118ff0219010000",
+    "diag": "{23: 3, 24: 1, 255: 2, 256: 0}"
+  },
+  {
+    "name": "map-text-unsorted",
+    "hex": "a361610261620062616101",
+    "diag": "{\u0022a\u0022: 2, \u0022b\u0022: 0, \u0022aa\u0022: 1}"
+  },
+  {
+    "name": "array-24-items",
+    "hex": "9818000102030405060708090a0b0c0d0e0f1011121314151617",
+    "diag": "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]"
+  }
+]

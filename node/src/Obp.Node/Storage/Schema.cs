@@ -1,0 +1,149 @@
+using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
+
+namespace Obp.Node.Storage;
+
+internal static class Schema
+{
+    private static string AppendOnly(string table) => $"""
+        CREATE TRIGGER IF NOT EXISTS {table}_geen_update BEFORE UPDATE ON {table}
+        BEGIN SELECT RAISE(ABORT, '{table}: alleen toevoegen'); END;
+        CREATE TRIGGER IF NOT EXISTS {table}_geen_delete BEFORE DELETE ON {table}
+        BEGIN SELECT RAISE(ABORT, '{table}: alleen toevoegen'); END;
+        """;
+
+    public static readonly string Sql = $"""
+        CREATE TABLE IF NOT EXISTS records (
+            device_id    TEXT    NOT NULL,
+            epoch        INTEGER NOT NULL,
+            seq          INTEGER NOT NULL,
+            kind         TEXT    NOT NULL CHECK (kind IN ('q','gap')),
+            period_start INTEGER,
+            hash         BLOB    NOT NULL UNIQUE,
+            prev_hash    BLOB    NOT NULL,
+            gap_kind     TEXT,
+            gap_epoch    INTEGER,
+            gap_from     INTEGER,
+            gap_to       INTEGER,
+            bytes        BLOB    NOT NULL,
+            received_at  INTEGER NOT NULL,
+            PRIMARY KEY (device_id, epoch, seq)
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS records_gap ON records(device_id, gap_epoch, gap_from) WHERE kind = 'gap';
+
+        CREATE TABLE IF NOT EXISTS rejected (
+            id          INTEGER PRIMARY KEY,
+            device_id   TEXT    NOT NULL,
+            epoch       INTEGER,
+            seq         INTEGER,
+            reason      TEXT    NOT NULL,
+            detail      TEXT,
+            hash        BLOB    NOT NULL,
+            bytes       BLOB    NOT NULL,
+            received_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS rejected_dev ON rejected(device_id, hash);
+
+        CREATE TABLE IF NOT EXISTS blocks (
+            hash        BLOB    PRIMARY KEY,
+            size        INTEGER NOT NULL,
+            received_at INTEGER NOT NULL
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS block_refs (
+            record_hash BLOB NOT NULL,
+            device_id   TEXT NOT NULL,
+            source      TEXT NOT NULL,
+            block_hash  BLOB NOT NULL,
+            PRIMARY KEY (record_hash, source)
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS block_refs_hash ON block_refs(block_hash, device_id);
+
+        CREATE TABLE IF NOT EXISTS block_lost (
+            device_id   TEXT    NOT NULL,
+            block_hash  BLOB    NOT NULL,
+            reported_at INTEGER NOT NULL,
+            PRIMARY KEY (device_id, block_hash)
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS tokens (
+            token_hash BLOB PRIMARY KEY,
+            device_id  TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS meta (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS arrivals (
+            rx_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id TEXT    NOT NULL,
+            epoch     INTEGER NOT NULL,
+            seq       INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS arrivals_dev ON arrivals(device_id, rx_id);
+        CREATE INDEX IF NOT EXISTS records_time ON records(device_id, period_start) WHERE kind = 'q';
+
+        {AppendOnly("records")}
+        {AppendOnly("arrivals")}
+        {AppendOnly("rejected")}
+        {AppendOnly("blocks")}
+        {AppendOnly("block_refs")}
+        {AppendOnly("block_lost")}
+        """;
+
+    public const int Version = 1;
+
+    /// <summary>
+    /// Maakt het schema aan en migreert een bestaande database naar <see cref="Version"/>.
+    /// Idempotent en veilig als RecordStore en TokenStore het allebei aanroepen.
+    /// </summary>
+    public static void Migrate(SqliteConnection c)
+    {
+        using var tx = c.BeginTransaction(deferred: false);
+        Exec(c, Sql);
+        var version = Convert.ToInt32(Scalar(c, "PRAGMA user_version"));
+        if (version < 1)
+        {
+            // v1: rollen voor tokens, aankomstvolgorde, store-id.
+            if (Convert.ToInt32(Scalar(c, "SELECT COUNT(*) FROM pragma_table_info('tokens') WHERE name = 'role'")) == 0)
+            {
+                Exec(c, "ALTER TABLE tokens ADD COLUMN role TEXT NOT NULL DEFAULT 'device'");
+            }
+
+            Exec(c, $"UPDATE tokens SET role = 'beheer' WHERE device_id = '{TokenStore.AdminDevice}'");
+            Exec(c, """
+                INSERT INTO arrivals(device_id, epoch, seq)
+                SELECT r.device_id, r.epoch, r.seq FROM records r
+                WHERE NOT EXISTS (SELECT 1 FROM arrivals a WHERE a.device_id = r.device_id AND a.epoch = r.epoch AND a.seq = r.seq)
+                ORDER BY r.received_at, r.device_id, r.epoch, r.seq
+                """);
+            Exec(c, "PRAGMA user_version = 1");
+        }
+
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "INSERT OR IGNORE INTO meta(key, value) VALUES ('store_id', $v)";
+            cmd.Parameters.AddWithValue("$v", Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant());
+            cmd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+    }
+
+    private static void Exec(SqliteConnection c, string sql)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.ExecuteNonQuery();
+    }
+
+    private static object? Scalar(SqliteConnection c, string sql)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        return cmd.ExecuteScalar();
+    }
+}

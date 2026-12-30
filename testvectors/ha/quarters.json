@@ -1,0 +1,928 @@
+{
+  "note": "echte antwoorden van het knooppunt (ReadApiTests.Vector_for_home_assistant); deltas.json hoort erbij",
+  "device_id": "obp-0123456789ab",
+  "after_rx_0": {
+    "store_id": "0123456789abcdef0123456789abcdef",
+    "items": [
+      {
+        "epoch": 7,
+        "seq": 1,
+        "rx_id": 1,
+        "received_at": 1798797607000,
+        "period_start": 1798761600,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 1000,
+            "status": "deels",
+            "samples": 8
+          }
+        },
+        "blocks": {
+          "envoy": "aanwezig"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 3,
+        "rx_id": 2,
+        "received_at": 1798797614000,
+        "period_start": 1798763400,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 1010,
+            "status": "fout",
+            "samples": 0
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 4,
+        "rx_id": 3,
+        "received_at": 1798797621000,
+        "period_start": 1798764300,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 1025,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 6,
+        "rx_id": 4,
+        "received_at": 1798797628000,
+        "period_start": 1798767000,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 1060,
+            "status": "deels",
+            "samples": 9
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 7,
+        "rx_id": 5,
+        "received_at": 1798797635000,
+        "period_start": 1798767900,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 0,
+            "status": "geen-data",
+            "samples": 0
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 8,
+        "rx_id": 6,
+        "received_at": 1798797642000,
+        "period_start": 1798768800,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 1070,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 9,
+        "rx_id": 7,
+        "received_at": 1798797649000,
+        "period_start": 1798769700,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 1050,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 10,
+        "rx_id": 8,
+        "received_at": 1798797656000,
+        "period_start": 1798770600,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 1052,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 2,
+        "rx_id": 9,
+        "received_at": 1798797663000,
+        "period_start": 1798762500,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 1010,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "verloren"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 11,
+        "rx_id": 10,
+        "received_at": 1798797670000,
+        "period_start": 1798771500,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 500,
+            "status": "reset",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 12,
+        "rx_id": 11,
+        "received_at": 1798797677000,
+        "period_start": 1798772400,
+        "sources": {
+          "envoy": "122233334444"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 510,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 13,
+        "rx_id": 12,
+        "received_at": 1798797684000,
+        "period_start": 1798773300,
+        "sources": {
+          "envoy": "999999999999"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 520,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 14,
+        "rx_id": 13,
+        "received_at": 1798797691000,
+        "period_start": 1798774200,
+        "sources": {
+          "envoy": "999999999999"
+        },
+        "channels": {
+          "pv_ac": {
+            "end_wh": 530,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 15,
+        "rx_id": 14,
+        "received_at": 1798797698000,
+        "period_start": 1798775100,
+        "sources": {},
+        "channels": {
+          "pv_ac": {
+            "end_wh": 540,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 7,
+        "seq": 5,
+        "rx_id": 15,
+        "received_at": 1798797705000,
+        "gap_kind": "tijd",
+        "gap_epoch": null,
+        "seq_from": null,
+        "seq_to": null,
+        "time_from": 1798765200,
+        "time_to": 1798766999,
+        "reason": "stroomuitval",
+        "kind": "gap"
+      },
+      {
+        "epoch": 7,
+        "seq": 18,
+        "rx_id": 16,
+        "received_at": 1798797712000,
+        "gap_kind": "seq",
+        "gap_epoch": 7,
+        "seq_from": 16,
+        "seq_to": 17,
+        "time_from": 1798776000,
+        "time_to": 1798777799,
+        "reason": "ring-vol",
+        "kind": "gap"
+      },
+      {
+        "epoch": 7,
+        "seq": 19,
+        "rx_id": 17,
+        "received_at": 1798797719000,
+        "period_start": 1798777800,
+        "sources": {},
+        "channels": {
+          "pv_ac": {
+            "end_wh": 560,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 8,
+        "seq": 1,
+        "rx_id": 18,
+        "received_at": 1798797726000,
+        "period_start": 1798779600,
+        "sources": {},
+        "channels": {
+          "pv_ac": {
+            "end_wh": 580,
+            "status": "deels",
+            "samples": 5
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 8,
+        "seq": 2,
+        "rx_id": 19,
+        "received_at": 1798797733000,
+        "period_start": 1798780500,
+        "sources": {},
+        "channels": {
+          "pv_ac": {
+            "end_wh": 600,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 9,
+        "seq": 1,
+        "rx_id": 20,
+        "received_at": 1798797740000,
+        "period_start": 1798780500,
+        "sources": {},
+        "channels": {
+          "pv_ac": {
+            "end_wh": 605,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      },
+      {
+        "epoch": 9,
+        "seq": 2,
+        "rx_id": 21,
+        "received_at": 1798797747000,
+        "period_start": 1798781400,
+        "sources": {},
+        "channels": {
+          "pv_ac": {
+            "end_wh": 610,
+            "status": "ok",
+            "samples": 15
+          }
+        },
+        "blocks": {
+          "envoy": "onderweg"
+        },
+        "kind": "q"
+      }
+    ],
+    "next_rx": 21,
+    "more": false
+  },
+  "window": {
+    "from": 1798758000,
+    "to": 1798844400,
+    "response": {
+      "store_id": "0123456789abcdef0123456789abcdef",
+      "items": [
+        {
+          "epoch": 7,
+          "seq": 1,
+          "rx_id": 1,
+          "received_at": 1798797607000,
+          "period_start": 1798761600,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 1000,
+              "status": "deels",
+              "samples": 8
+            }
+          },
+          "blocks": {
+            "envoy": "aanwezig"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 2,
+          "rx_id": 9,
+          "received_at": 1798797663000,
+          "period_start": 1798762500,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 1010,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "verloren"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 3,
+          "rx_id": 2,
+          "received_at": 1798797614000,
+          "period_start": 1798763400,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 1010,
+              "status": "fout",
+              "samples": 0
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 4,
+          "rx_id": 3,
+          "received_at": 1798797621000,
+          "period_start": 1798764300,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 1025,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 5,
+          "rx_id": 15,
+          "received_at": 1798797705000,
+          "gap_kind": "tijd",
+          "gap_epoch": null,
+          "seq_from": null,
+          "seq_to": null,
+          "time_from": 1798765200,
+          "time_to": 1798766999,
+          "reason": "stroomuitval",
+          "kind": "gap"
+        },
+        {
+          "epoch": 7,
+          "seq": 6,
+          "rx_id": 4,
+          "received_at": 1798797628000,
+          "period_start": 1798767000,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 1060,
+              "status": "deels",
+              "samples": 9
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 7,
+          "rx_id": 5,
+          "received_at": 1798797635000,
+          "period_start": 1798767900,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 0,
+              "status": "geen-data",
+              "samples": 0
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 8,
+          "rx_id": 6,
+          "received_at": 1798797642000,
+          "period_start": 1798768800,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 1070,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 9,
+          "rx_id": 7,
+          "received_at": 1798797649000,
+          "period_start": 1798769700,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 1050,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 10,
+          "rx_id": 8,
+          "received_at": 1798797656000,
+          "period_start": 1798770600,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 1052,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 11,
+          "rx_id": 10,
+          "received_at": 1798797670000,
+          "period_start": 1798771500,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 500,
+              "status": "reset",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 12,
+          "rx_id": 11,
+          "received_at": 1798797677000,
+          "period_start": 1798772400,
+          "sources": {
+            "envoy": "122233334444"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 510,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 13,
+          "rx_id": 12,
+          "received_at": 1798797684000,
+          "period_start": 1798773300,
+          "sources": {
+            "envoy": "999999999999"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 520,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 14,
+          "rx_id": 13,
+          "received_at": 1798797691000,
+          "period_start": 1798774200,
+          "sources": {
+            "envoy": "999999999999"
+          },
+          "channels": {
+            "pv_ac": {
+              "end_wh": 530,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 15,
+          "rx_id": 14,
+          "received_at": 1798797698000,
+          "period_start": 1798775100,
+          "sources": {},
+          "channels": {
+            "pv_ac": {
+              "end_wh": 540,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 7,
+          "seq": 18,
+          "rx_id": 16,
+          "received_at": 1798797712000,
+          "gap_kind": "seq",
+          "gap_epoch": 7,
+          "seq_from": 16,
+          "seq_to": 17,
+          "time_from": 1798776000,
+          "time_to": 1798777799,
+          "reason": "ring-vol",
+          "kind": "gap"
+        },
+        {
+          "epoch": 7,
+          "seq": 19,
+          "rx_id": 17,
+          "received_at": 1798797719000,
+          "period_start": 1798777800,
+          "sources": {},
+          "channels": {
+            "pv_ac": {
+              "end_wh": 560,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 8,
+          "seq": 1,
+          "rx_id": 18,
+          "received_at": 1798797726000,
+          "period_start": 1798779600,
+          "sources": {},
+          "channels": {
+            "pv_ac": {
+              "end_wh": 580,
+              "status": "deels",
+              "samples": 5
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 8,
+          "seq": 2,
+          "rx_id": 19,
+          "received_at": 1798797733000,
+          "period_start": 1798780500,
+          "sources": {},
+          "channels": {
+            "pv_ac": {
+              "end_wh": 600,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 9,
+          "seq": 1,
+          "rx_id": 20,
+          "received_at": 1798797740000,
+          "period_start": 1798780500,
+          "sources": {},
+          "channels": {
+            "pv_ac": {
+              "end_wh": 605,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        },
+        {
+          "epoch": 9,
+          "seq": 2,
+          "rx_id": 21,
+          "received_at": 1798797747000,
+          "period_start": 1798781400,
+          "sources": {},
+          "channels": {
+            "pv_ac": {
+              "end_wh": 610,
+              "status": "ok",
+              "samples": 15
+            }
+          },
+          "blocks": {
+            "envoy": "onderweg"
+          },
+          "kind": "q"
+        }
+      ],
+      "next_rx": 21,
+      "more": false
+    }
+  },
+  "devices": {
+    "store_id": "0123456789abcdef0123456789abcdef",
+    "devices": [
+      {
+        "device_id": "obp-0123456789ab",
+        "current_epoch": 9,
+        "last_seq": 2,
+        "last_period_start": 1798781400,
+        "last_received_at": 1798797747000,
+        "last_rx_id": 21,
+        "chain": "ok",
+        "gap_records": 2,
+        "firmware": "obp-fw 0.1.0",
+        "channels": [
+          "pv_ac"
+        ],
+        "rejected": 0,
+        "blocks": {
+          "aanwezig": 1,
+          "onderweg": 17,
+          "verloren": 1
+        },
+        "epochs": [
+          {
+            "epoch": 7,
+            "last_seq": 19,
+            "last_period_start": 1798777800,
+            "ranges": [
+              {
+                "from": 1,
+                "to": 15
+              },
+              {
+                "from": 18,
+                "to": 19
+              }
+            ],
+            "chain_open": 0,
+            "chain_broken": 0,
+            "gap_explained": 1,
+            "gap_records": 2
+          },
+          {
+            "epoch": 8,
+            "last_seq": 2,
+            "last_period_start": 1798780500,
+            "ranges": [
+              {
+                "from": 1,
+                "to": 2
+              }
+            ],
+            "chain_open": 0,
+            "chain_broken": 0,
+            "gap_explained": 0,
+            "gap_records": 0
+          },
+          {
+            "epoch": 9,
+            "last_seq": 2,
+            "last_period_start": 1798781400,
+            "ranges": [
+              {
+                "from": 1,
+                "to": 2
+              }
+            ],
+            "chain_open": 0,
+            "chain_broken": 0,
+            "gap_explained": 0,
+            "gap_records": 0
+          }
+        ]
+      }
+    ]
+  }
+}

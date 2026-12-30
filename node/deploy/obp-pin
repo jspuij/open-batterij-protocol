@@ -1,0 +1,5 @@
+#!/bin/sh
+# Toont de SPKI-pin van het knooppuntcertificaat (voor node_pin1 op de ESP32 en de HA-integratie).
+set -e
+set -a; . /etc/obp-node.env; set +a
+exec runuser -u obp -- /opt/obp-node/Obp.Node pin

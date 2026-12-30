@@ -1,0 +1,79 @@
+{
+  "_toelichting": "Handgerekende scenario's voor de correctie (hoofdontwerp §6.1, correctie-ontwerp §4). Energie in Wh, soc_min als fractie. Params: standaard (capaciteit 48000, reserve 0.12, P_ontlaad_max 9450, dc_factor 1.1, scan 60 s, stap 100 Wh, dus eps 257.5 en vervalstap 2598.75; f 1.10). Elk kwartier: invoer en de verwachte uitkomst na het kwartier.",
+  "echt_vanaf": 1798758000,
+  "scenarios": [
+    {
+      "naam": "nacht laden, export, huis, export na huis (eps)",
+      "start_g": 0,
+      "kwartieren": [
+        {"in": {"ts": 1798758000, "afname": 2000, "terug": 0, "geladen": 1900, "ontladen": 0, "soc_min": 0.50, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 1900, "naar_net": 0, "eps": 0, "huisdeel": 0, "correctie": 0, "g": 1900}},
+        {"in": {"ts": 1798758900, "afname": 2000, "terug": 0, "geladen": 1900, "ontladen": 0, "soc_min": 0.52, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 1900, "naar_net": 0, "eps": 0, "huisdeel": 0, "correctie": 0, "g": 3800}},
+        {"in": {"ts": 1798759800, "afname": 0, "terug": 1500, "geladen": 0, "ontladen": 1700, "soc_min": 0.45, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 0, "naar_net": 1500, "eps": 0, "huisdeel": 200, "correctie": 1500, "g": 2100}},
+        {"in": {"ts": 1798760700, "afname": 0, "terug": 0, "geladen": 0, "ontladen": 500, "soc_min": 0.44, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 0, "naar_net": 0, "eps": 0, "huisdeel": 500, "correctie": 0, "g": 1600}},
+        {"in": {"ts": 1798761600, "afname": 0, "terug": 1000, "geladen": 0, "ontladen": 1200, "soc_min": 0.42, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 0, "naar_net": 742.5, "eps": 257.5, "huisdeel": 457.5, "correctie": 742.5, "g": 400}}
+      ],
+      "totaal": {"correctie": 2242.5, "netlading": 3800, "nl_maand": 3800, "bn_maand": 2500, "maandmethode": 2750}
+    },
+    {
+      "naam": "laden uit PV telt niet; export daarna geeft geen correctie",
+      "start_g": 0,
+      "kwartieren": [
+        {"in": {"ts": 1798794000, "afname": 500, "terug": 0, "geladen": 2000, "ontladen": 0, "soc_min": 0.60, "pv_max": 3000, "nacht": false},
+         "uit": {"geldig": true, "netlading": 0, "naar_net": 0, "eps": 0, "huisdeel": 0, "correctie": 0, "g": 0}},
+        {"in": {"ts": 1798794900, "afname": 0, "terug": 2500, "geladen": 0, "ontladen": 0, "soc_min": 0.62, "pv_max": 3000, "nacht": false},
+         "uit": {"geldig": true, "netlading": 0, "naar_net": 0, "eps": 0, "huisdeel": 0, "correctie": 0, "g": 0}},
+        {"in": {"ts": 1798830000, "afname": 0, "terug": 1800, "geladen": 0, "ontladen": 2000, "soc_min": 0.55, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 0, "naar_net": 1800, "eps": 0, "huisdeel": 200, "correctie": 0, "g": 0}}
+      ],
+      "totaal": {"correctie": 0, "netlading": 0, "nl_maand": 500, "bn_maand": 1800, "maandmethode": 500}
+    },
+    {
+      "naam": "ongeldig kwartier: vervalregel, daarna SoC-cap en volle eps",
+      "start_g": 0,
+      "kwartieren": [
+        {"in": {"ts": 1798758000, "afname": 2400, "terug": 0, "geladen": 2400, "ontladen": 0, "soc_min": 0.90, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 2400, "naar_net": 0, "eps": 0, "huisdeel": 0, "correctie": 0, "g": 2400}},
+        {"in": {"ts": 1798758900, "afname": 2600, "terug": 0, "geladen": 2600, "ontladen": 0, "soc_min": 0.90, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 2600, "naar_net": 0, "eps": 0, "huisdeel": 0, "correctie": 0, "g": 5000}},
+        {"in": {"ts": 1798759800, "afname": 0, "terug": 0, "geladen": 0, "ontladen": 0, "soc_min": 0.90, "pv_max": 0, "nacht": true, "reden": "ha-down"},
+         "uit": {"geldig": false, "reden": "ha-down", "correctie": 0, "g": 2401.25}},
+        {"in": {"ts": 1798760700, "afname": 0, "terug": 1000, "geladen": 0, "ontladen": 1000, "soc_min": 0.15, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 0, "naar_net": 742.5, "eps": 257.5, "huisdeel": 257.5, "correctie": 742.5, "g": 440}}
+      ],
+      "totaal": {"correctie": 742.5, "netlading": 5000, "nl_maand": 5000, "bn_maand": 1000, "maandmethode": 1100}
+    },
+    {
+      "naam": "geldigheid: ontbreekt, teller-terug, te-groot",
+      "start_g": 1000,
+      "kwartieren": [
+        {"in": {"ts": 1798758000, "afname": null, "terug": 0, "geladen": 0, "ontladen": 0, "soc_min": 0.5, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": false, "reden": "ontbreekt", "correctie": 0, "g": 0}},
+        {"in": {"ts": 1798758900, "afname": 0, "terug": -1, "geladen": 0, "ontladen": 0, "soc_min": 0.5, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": false, "reden": "teller-terug", "correctie": 0, "g": 0}},
+        {"in": {"ts": 1798759800, "afname": 4700, "terug": 0, "geladen": 0, "ontladen": 0, "soc_min": 0.5, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": false, "reden": "te-groot", "correctie": 0, "g": 0}},
+        {"in": {"ts": 1798760700, "afname": 0, "terug": 0, "geladen": 2900, "ontladen": 0, "soc_min": 0.5, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": false, "reden": "te-groot", "correctie": 0, "g": 0}}
+      ],
+      "totaal": {"correctie": 0, "netlading": 0, "nl_maand": 0, "bn_maand": 0, "maandmethode": 0}
+    },
+    {
+      "naam": "proefreeks: G begint opnieuw op 0 op echt_vanaf",
+      "start_g": 0,
+      "kwartieren": [
+        {"in": {"ts": 1798756200, "afname": 2000, "terug": 0, "geladen": 2000, "ontladen": 0, "soc_min": 0.5, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 2000, "correctie": 0, "g": 2000, "proef": true}},
+        {"in": {"ts": 1798757100, "afname": 2000, "terug": 0, "geladen": 2000, "ontladen": 0, "soc_min": 0.5, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "netlading": 2000, "correctie": 0, "g": 4000, "proef": true}},
+        {"in": {"ts": 1798758000, "afname": 0, "terug": 1000, "geladen": 0, "ontladen": 1000, "soc_min": 0.5, "pv_max": 0, "nacht": true},
+         "uit": {"geldig": true, "naar_net": 1000, "correctie": 0, "g": 0, "proef": false}}
+      ],
+      "totaal": {"correctie": 0, "netlading": 4000, "nl_maand": 4000, "bn_maand": 1000, "maandmethode": 1100}
+    }
+  ]
+}

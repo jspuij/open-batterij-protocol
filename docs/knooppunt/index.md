@@ -74,7 +74,7 @@ sequenceDiagram
 | Beheer | Dezelfde binary met subopdrachten `token nieuw`, `token lezer` en `pin` |
 | Uitrol | systemd-dienst in een Linux-container of VM, of een Docker-image |
 
-De broncode bestaat uit twee projecten:
+De broncode staat in de map `node/` van de repository [open-batterij-protocol](https://github.com/jspuij/open-batterij-protocol) en bestaat uit twee projecten:
 
 - **`Obp.Core`**: records coderen en decoderen (CBOR), zonder afhankelijkheid van ASP.NET.
 - **`Obp.Node`**: de webserver, opslag, tokens, certificaat en de beheeropdrachten.

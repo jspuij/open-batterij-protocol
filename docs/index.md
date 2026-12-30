@@ -37,6 +37,10 @@ flowchart LR
 | Meetkastje | ESP-IDF-firmware voor een ESP32-S3: leest de bronnen, buffert en levert betrouwbaar af | [Firmware](firmware/index.md) |
 | Home Assistant | Integratie en kaarten: kwartierwaarden, statistieken en een voorlopige correctie | [Home Assistant](home-assistant/index.md) |
 
+## Broncode
+
+De code van het [knooppunt](knooppunt/index.md) en de [testvectoren](protocol/testvectoren.md) staan in de repository [open-batterij-protocol](https://github.com/jspuij/open-batterij-protocol), onder de MIT-licentie. De firmware en de Home Assistant-integratie zijn nog niet gepubliceerd.
+
 ## Voor wie
 
 - **Huishoudens en hobbyisten** met een thuisbatterij die zelf willen meten wat er te veel belast wordt.

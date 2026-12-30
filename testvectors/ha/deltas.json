@@ -1,0 +1,139 @@
+{
+  "note": "verwachte uitkomst van de delta-regel (ontwerp §3.4) over alle items van quarters.json; handmatig opgesteld, per (kanaal, kwartier)",
+  "lookback_s": 604800,
+  "channels": {
+    "pv_ac": [
+      {
+        "period_start": 1798761600,
+        "delta_wh": null,
+        "ingehaald_van": null,
+        "reden": "geen-basis"
+      },
+      {
+        "period_start": 1798762500,
+        "delta_wh": 10,
+        "ingehaald_van": null,
+        "reden": null
+      },
+      {
+        "period_start": 1798763400,
+        "delta_wh": null,
+        "ingehaald_van": null,
+        "reden": "status"
+      },
+      {
+        "period_start": 1798764300,
+        "delta_wh": 15,
+        "ingehaald_van": 1798763400,
+        "reden": null
+      },
+      {
+        "period_start": 1798767000,
+        "delta_wh": 35,
+        "ingehaald_van": 1798765200,
+        "reden": null
+      },
+      {
+        "period_start": 1798767900,
+        "delta_wh": null,
+        "ingehaald_van": null,
+        "reden": "status"
+      },
+      {
+        "period_start": 1798768800,
+        "delta_wh": 10,
+        "ingehaald_van": 1798767900,
+        "reden": null
+      },
+      {
+        "period_start": 1798769700,
+        "delta_wh": null,
+        "ingehaald_van": null,
+        "reden": "negatief"
+      },
+      {
+        "period_start": 1798770600,
+        "delta_wh": 2,
+        "ingehaald_van": null,
+        "reden": null
+      },
+      {
+        "period_start": 1798771500,
+        "delta_wh": null,
+        "ingehaald_van": null,
+        "reden": "reset"
+      },
+      {
+        "period_start": 1798772400,
+        "delta_wh": 10,
+        "ingehaald_van": null,
+        "reden": null
+      },
+      {
+        "period_start": 1798773300,
+        "delta_wh": null,
+        "ingehaald_van": null,
+        "reden": "ander-serienummer"
+      },
+      {
+        "period_start": 1798774200,
+        "delta_wh": 10,
+        "ingehaald_van": null,
+        "reden": null
+      },
+      {
+        "period_start": 1798775100,
+        "delta_wh": 10,
+        "ingehaald_van": null,
+        "reden": null
+      },
+      {
+        "period_start": 1798777800,
+        "delta_wh": 20,
+        "ingehaald_van": 1798776000,
+        "reden": null
+      },
+      {
+        "period_start": 1798779600,
+        "delta_wh": 20,
+        "ingehaald_van": 1798778700,
+        "reden": null
+      },
+      {
+        "period_start": 1798780500,
+        "delta_wh": null,
+        "ingehaald_van": null,
+        "reden": "niet-eenduidig"
+      },
+      {
+        "period_start": 1798781400,
+        "delta_wh": null,
+        "ingehaald_van": null,
+        "reden": "niet-eenduidig"
+      }
+    ]
+  },
+  "partial": {
+    "note": "na de eerste 8 aankomsten (rx_id 1..8, zonder 7/2): 7/4 haalt in vanaf 7/1",
+    "after_rx": 8,
+    "pv_ac": [
+      {
+        "period_start": 1798764300,
+        "delta_wh": 25,
+        "ingehaald_van": 1798762500,
+        "reden": null
+      }
+    ]
+  },
+  "hours": {
+    "note": "som van niet-null delta's per uur (UTC-uurbegin); uren zonder delta ontbreken",
+    "pv_ac": {
+      "1798761600": 25,
+      "1798765200": 35,
+      "1798768800": 12,
+      "1798772400": 30,
+      "1798776000": 20,
+      "1798779600": 20
+    }
+  }
+}

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Obp.Core/Obp.Core.csproj" />
+    <Project Path="src/Obp.Node/Obp.Node.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Obp.Core.Tests/Obp.Core.Tests.csproj" />
+    <Project Path="tests/Obp.Node.Tests/Obp.Node.Tests.csproj" />
+  </Folder>
+</Solution>

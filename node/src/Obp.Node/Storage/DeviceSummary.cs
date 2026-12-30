@@ -1,0 +1,143 @@
+using Microsoft.Data.Sqlite;
+using Obp.Core.Records;
+
+namespace Obp.Node.Storage;
+
+public sealed record RangeDto(ulong From, ulong To);
+
+public sealed record EpochSummary(
+    uint Epoch,
+    ulong LastSeq,
+    long? LastPeriodStart,
+    IReadOnlyList<RangeDto> Ranges,
+    int ChainOpen,
+    int ChainBroken,
+    int GapExplained,
+    int GapRecords);
+
+public sealed record BlockCounts(int Aanwezig, int Onderweg, int Verloren);
+
+public sealed record DeviceSummary(
+    string DeviceId,
+    uint? CurrentEpoch,
+    ulong? LastSeq,
+    long? LastPeriodStart,
+    long LastReceivedAt,
+    long LastRxId,
+    string Chain,
+    int GapRecords,
+    string? Firmware,
+    IReadOnlyList<string> Channels,
+    int Rejected,
+    BlockCounts Blocks,
+    IReadOnlyList<EpochSummary> Epochs);
+
+public sealed record DevicesResponse(string StoreId, IReadOnlyList<DeviceSummary> Devices);
+
+public static class DeviceSummaries
+{
+    /// <summary>Overzicht per apparaat. Ketenstatus: <c>breuk</c> gaat voor <c>onverklaard-gat</c>, anders <c>ok</c>.</summary>
+    public static DevicesResponse All(this RecordStore store)
+    {
+        using var c = store.OpenRead();
+
+        var devices = new List<string>();
+        using (var q = c.CreateCommand())
+        {
+            q.CommandText = "SELECT DISTINCT device_id FROM records UNION SELECT DISTINCT device_id FROM rejected ORDER BY 1";
+            using var rd = q.ExecuteReader();
+            while (rd.Read()) devices.Add(rd.GetString(0));
+        }
+
+        var result = new List<DeviceSummary>();
+        foreach (var dev in devices)
+        {
+            var epochs = new List<(uint Epoch, ulong LastSeq, long? LastPs, int Gaps)>();
+            using (var q = Cmd(c, """
+                       SELECT epoch, MAX(seq), MAX(period_start), SUM(kind = 'gap')
+                       FROM records WHERE device_id = $d GROUP BY epoch ORDER BY MIN(received_at)
+                       """, dev))
+            {
+                using var rd = q.ExecuteReader();
+                while (rd.Read())
+                {
+                    epochs.Add(((uint)rd.GetInt64(0), (ulong)rd.GetInt64(1), rd.IsDBNull(2) ? null : rd.GetInt64(2), rd.GetInt32(3)));
+                }
+            }
+
+            var epochSummaries = new List<EpochSummary>();
+            foreach (var e in epochs)
+            {
+                var ranges = store.Ranges(dev, [e.Epoch]).Select(r => new RangeDto(r.From, r.To)).ToList();
+                var (open, broken, explained) = store.ChainProblems(c, dev, e.Epoch);
+                epochSummaries.Add(new EpochSummary(e.Epoch, e.LastSeq, e.LastPs, ranges, open, broken, explained, e.Gaps));
+            }
+
+            int Count(string sql)
+            {
+                using var q = Cmd(c, sql, dev);
+                return Convert.ToInt32(q.ExecuteScalar());
+            }
+
+            var blocks = new BlockCounts(
+                Count("SELECT COUNT(DISTINCT r.block_hash) FROM block_refs r JOIN blocks b ON b.hash = r.block_hash WHERE r.device_id = $d"),
+                Count("""
+                      SELECT COUNT(DISTINCT r.block_hash) FROM block_refs r WHERE r.device_id = $d
+                        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.hash = r.block_hash)
+                        AND NOT EXISTS (SELECT 1 FROM block_lost l WHERE l.block_hash = r.block_hash)
+                      """),
+                Count("""
+                      SELECT COUNT(*) FROM block_lost l WHERE l.device_id = $d
+                        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.hash = l.block_hash)
+                      """));
+
+            // Laatst ontvangen record (aankomstvolgorde) voor ontvangsttijd en cursor;
+            // nieuwste kwartier (tijd) voor firmware en kanalen.
+            long lastReceived = 0, lastRx = 0;
+            using (var q = Cmd(c, """
+                       SELECT a.rx_id, r.received_at FROM arrivals a
+                       JOIN records r ON r.device_id = a.device_id AND r.epoch = a.epoch AND r.seq = a.seq
+                       WHERE a.device_id = $d ORDER BY a.rx_id DESC LIMIT 1
+                       """, dev))
+            {
+                using var rd = q.ExecuteReader();
+                if (rd.Read()) (lastRx, lastReceived) = (rd.GetInt64(0), rd.GetInt64(1));
+            }
+
+            ObpRecord? newest = null;
+            using (var q = Cmd(c, "SELECT bytes FROM records WHERE device_id = $d AND kind = 'q' ORDER BY period_start DESC, received_at DESC LIMIT 1", dev))
+            {
+                if (q.ExecuteScalar() is byte[] b) newest = RecordDecoder.Decode(b).Record;
+            }
+
+            var current = epochSummaries.Count > 0 ? epochSummaries[^1] : null;
+            var chain = epochSummaries.Any(e => e.ChainBroken > 0) ? "breuk"
+                : epochSummaries.Any(e => e.ChainOpen > 0) ? "onverklaard-gat"
+                : "ok";
+            result.Add(new DeviceSummary(
+                dev,
+                current?.Epoch,
+                current?.LastSeq,
+                epochSummaries.Max(e => e.LastPeriodStart),
+                lastReceived,
+                lastRx,
+                chain,
+                epochSummaries.Sum(e => e.GapRecords),
+                newest?.Firmware,
+                newest?.Channels?.Keys.Order(StringComparer.Ordinal).ToList() ?? [],
+                Count("SELECT COUNT(*) FROM rejected WHERE device_id = $d"),
+                blocks,
+                epochSummaries));
+        }
+
+        return new DevicesResponse(store.StoreId, result);
+    }
+
+    private static SqliteCommand Cmd(SqliteConnection c, string sql, string dev)
+    {
+        var q = c.CreateCommand();
+        q.CommandText = sql;
+        q.Parameters.AddWithValue("$d", dev);
+        return q;
+    }
+}

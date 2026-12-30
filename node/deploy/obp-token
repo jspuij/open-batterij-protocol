@@ -1,0 +1,13 @@
+#!/bin/sh
+# Maakt een token aan als gebruiker obp (toont het maar één keer).
+# Gebruik: obp-token <device_id|beheer>      apparaat- of beheertoken
+#          obp-token --lezer <naam>          alleen-lezen (bijvoorbeeld Home Assistant)
+set -e
+set -a; . /etc/obp-node.env; set +a
+case "$#:$1" in
+  1:-*) ;;
+  1:*) exec runuser -u obp -- /opt/obp-node/Obp.Node token nieuw "$1" ;;
+  2:--lezer) exec runuser -u obp -- /opt/obp-node/Obp.Node token lezer "$2" ;;
+esac
+echo "Gebruik: obp-token <device_id|beheer> | obp-token --lezer <naam>" >&2
+exit 2

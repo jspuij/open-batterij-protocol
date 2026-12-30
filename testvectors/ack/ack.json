@@ -1,0 +1,22 @@
+{
+  "note": "echt antwoord van POST /v1/records (ApiTests.Ack_vector_for_firmware)",
+  "items": [
+    {
+      "epoch": 7,
+      "seq": 1
+    },
+    {
+      "epoch": 7,
+      "seq": 99
+    },
+    {
+      "epoch": 7,
+      "seq": 2
+    },
+    {
+      "epoch": 7,
+      "seq": 3
+    }
+  ],
+  "response": "a3008183070101018184f6f66d6e6965742d63616e6f6e69656b010282840702756b776172746965722d6e6965742d766f6f7262696a02840703756b776172746965722d6e6965742d766f6f7262696a03"
+}

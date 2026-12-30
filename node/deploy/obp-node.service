@@ -1,0 +1,23 @@
+[Unit]
+Description=OBP-knooppunt (open batterij protocol)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=obp
+Group=obp
+WorkingDirectory=/var/lib/obp
+EnvironmentFile=/etc/obp-node.env
+ExecStart=/opt/obp-node/Obp.Node
+Restart=always
+RestartSec=5
+# afscherming
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/obp
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
