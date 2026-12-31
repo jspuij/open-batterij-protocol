@@ -21,7 +21,8 @@ public sealed record QuarterDto(
 
 /// <summary>
 /// Een gat-record. Bij <c>tijd</c> zijn <see cref="TimeFrom"/>/<see cref="TimeTo"/> de grenzen uit het record (inclusief);
-/// bij <c>seq</c> zijn ze afgeleid uit de buurkwartieren in <see cref="GapEpoch"/> (null als een buur ontbreekt).
+/// bij <c>seq</c> zijn ze afgeleid uit de buurkwartieren in <see cref="GapEpoch"/>. Ontbreekt een buur, dan is die grens
+/// null: het gat loopt aan die kant open door (en verschijnt in elk tijdvenster aan die kant).
 /// <see cref="GapEpoch"/> bestaat alleen bij <c>seq</c>-gaten.
 /// </summary>
 public sealed record GapDto(
@@ -39,6 +40,11 @@ public sealed record GapDto(
 {
     public string Kind => "gap";
 }
+
+/// <summary>Een ontbrekende voorganger die definitief is geweigerd: zijn seq en de reden uit <c>rejected</c>.</summary>
+public sealed record RejectedSeqDto(ulong Seq, string Reason);
+
+internal sealed record ChainProblemCounts(int Open, int Broken, int Explained, IReadOnlyList<RejectedSeqDto> Rejected);
 
 public sealed record QuarterPage(string StoreId, IReadOnlyList<object> Items, long NextRx, bool More);
 
@@ -64,7 +70,10 @@ public sealed partial class RecordStore
         return new QuarterPage(StoreId, items, rows.Count > 0 ? rows[^1].RxId : afterRx, more);
     }
 
-    /// <summary>Kwartieren met <c>from ≤ period_start &lt; to</c>, plus gaten die dat venster overlappen, op tijd gesorteerd.</summary>
+    /// <summary>
+    /// Kwartieren met <c>from ≤ period_start &lt; to</c>, plus gaten die dat venster overlappen, op tijd gesorteerd.
+    /// Een seq-gat met een onbekende grens (buurkwartier ontbreekt) loopt aan die kant open door.
+    /// </summary>
     public QuarterPage QuartersBetween(string deviceId, long from, long to)
     {
         using var c = Open();
@@ -75,22 +84,32 @@ public sealed partial class RecordStore
             """, ("$d", deviceId), ("$f", from), ("$t", to));
         var items = ReadRows(q).Select(r => Map(c, deviceId, r)).ToList();
 
-        // Gaten zijn er weinig; de tijdgrenzen van seq-gaten hangen af van buren, dus filteren na het afleiden.
+        // Gaten in SQL voorfilteren, zodat alleen de overlappende gat-records gedecodeerd worden. Bij tijdgaten staan
+        // de grenzen (seconden) in gap_from/gap_to; bij seq-gaten volgen ze uit de buurkwartieren in gap_epoch.
         using var g = Cmd(c, """
-            SELECT a.rx_id, r.bytes, r.received_at FROM records r
-            JOIN arrivals a ON a.device_id = r.device_id AND a.epoch = r.epoch AND a.seq = r.seq
-            WHERE r.device_id = $d AND r.kind = 'gap'
-            """, ("$d", deviceId));
-        foreach (var gap in ReadRows(g).Select(r => (GapDto)Map(c, deviceId, r)))
-        {
-            if (gap.TimeFrom is { } tf && gap.TimeTo is { } tt && (long)tf < to && (long)tt >= from)
-            {
-                items.Add(gap);
-            }
-        }
+            SELECT rx_id, bytes, received_at FROM (
+              SELECT a.rx_id, r.bytes, r.received_at, r.gap_kind, r.gap_from, r.gap_to,
+                CASE WHEN r.gap_kind = 'seq' THEN (
+                  SELECT n.period_start FROM records n WHERE n.device_id = r.device_id AND n.epoch = r.gap_epoch
+                    AND n.kind = 'q' AND n.seq < r.gap_from ORDER BY n.seq DESC LIMIT 1) END AS voor,
+                CASE WHEN r.gap_kind = 'seq' THEN (
+                  SELECT n.period_start FROM records n WHERE n.device_id = r.device_id AND n.epoch = r.gap_epoch
+                    AND n.kind = 'q' AND n.seq > r.gap_to ORDER BY n.seq ASC LIMIT 1) END AS na
+              FROM records r
+              JOIN arrivals a ON a.device_id = r.device_id AND a.epoch = r.epoch AND a.seq = r.seq
+              WHERE r.device_id = $d AND r.kind = 'gap')
+            WHERE (gap_kind = 'tijd' AND gap_from < $t AND gap_to >= $f)
+               OR (gap_kind = 'seq' AND (voor IS NULL OR voor + 900 < $t) AND (na IS NULL OR na - 1 >= $f))
+            """, ("$d", deviceId), ("$f", from), ("$t", to));
+        items.AddRange(ReadRows(g).Select(r => Map(c, deviceId, r)));
 
         var sorted = items
-            .OrderBy(i => i switch { QuarterDto x => (long)x.PeriodStart, GapDto x => (long)x.TimeFrom!.Value, _ => 0 })
+            .OrderBy(i => i switch
+            {
+                QuarterDto x => (long)x.PeriodStart,
+                GapDto x => x.TimeFrom is { } tf ? (long)tf : long.MinValue, // open begin: vooraan
+                _ => 0,
+            })
             .ThenBy(i => i switch { QuarterDto x => x.Epoch, GapDto x => x.Epoch, _ => 0u })
             .ThenBy(i => i switch { QuarterDto x => x.Seq, GapDto x => x.Seq, _ => 0UL })
             .ToList();
@@ -181,23 +200,30 @@ public sealed partial class RecordStore
         return rd.GetBoolean(2) ? BlockStatus.Onderweg : BlockStatus.Onbekend;
     }
 
+    /// <summary>
+    /// Kent het knooppunt dit apparaat? Net als <c>GET /v1/devices</c>: records óf weigeringen. Een apparaat met alleen
+    /// weigeringen heeft lege kwartieren.
+    /// </summary>
     public bool HasDevice(string deviceId)
     {
         using var c = Open();
-        using var q = Cmd(c, "SELECT 1 FROM records WHERE device_id=$d LIMIT 1", ("$d", deviceId));
-        return q.ExecuteScalar() is not null;
+        using var q = Cmd(c, """
+            SELECT EXISTS(SELECT 1 FROM records WHERE device_id=$d) OR EXISTS(SELECT 1 FROM rejected WHERE device_id=$d)
+            """, ("$d", deviceId));
+        return Convert.ToInt64(q.ExecuteScalar()) != 0;
     }
 
     /// <summary>
     /// Ketenproblemen van een epoch in één query: records met seq &gt; 1 waarvan de voorganger ontbreekt
-    /// (open of verklaard door een seq-gat) of een andere hash heeft (breuk).
+    /// (open, verklaard door een seq-gat, of definitief geweigerd) of een andere hash heeft (breuk).
     /// </summary>
-    internal (int Open, int Broken, int Explained) ChainProblems(SqliteConnection c, string deviceId, uint epoch)
+    internal ChainProblemCounts ChainProblems(SqliteConnection c, string deviceId, uint epoch)
     {
         using var q = Cmd(c, """
             SELECT r.seq, p.hash IS NULL FROM records r
             LEFT JOIN records p ON p.device_id = r.device_id AND p.epoch = r.epoch AND p.seq = r.seq - 1
             WHERE r.device_id = $d AND r.epoch = $e AND r.seq > 1 AND (p.hash IS NULL OR p.hash <> r.prev_hash)
+            ORDER BY r.seq
             """, ("$d", deviceId), ("$e", (long)epoch));
         var missing = new List<ulong>();
         var broken = 0;
@@ -210,8 +236,16 @@ public sealed partial class RecordStore
             }
         }
 
-        var explained = missing.Count(s => IsGapExplained(c, deviceId, epoch, s - 1));
-        return (missing.Count - explained, broken, explained);
+        int open = 0, explained = 0;
+        var rejected = new List<RejectedSeqDto>();
+        foreach (var s in missing)
+        {
+            if (IsGapExplained(c, deviceId, epoch, s - 1)) explained++;
+            else if (RejectedReason(c, deviceId, epoch, s - 1) is { } reason) rejected.Add(new RejectedSeqDto(s - 1, reason));
+            else open++;
+        }
+
+        return new ChainProblemCounts(open, broken, explained, rejected);
     }
 
     internal SqliteConnection OpenRead() => Open();

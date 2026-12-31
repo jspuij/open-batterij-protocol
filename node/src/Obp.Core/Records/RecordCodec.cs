@@ -1,3 +1,4 @@
+using System.Formats.Cbor;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Obp.Core.Cbor;
@@ -20,6 +21,9 @@ public static partial class RecordCodec
 
     [GeneratedRegex("^obp-[0-9a-f]{12}$")]
     private static partial Regex DeviceIdPattern();
+
+    /// <summary>Voldoet <paramref name="id"/> aan het device_id-patroon <c>^obp-[0-9a-f]{12}$</c>?</summary>
+    public static bool IsValidDeviceId(string id) => DeviceIdPattern().IsMatch(id);
 
     public static byte[] Encode(ObpRecord r) => CborTree.Write(ToNode(r));
 
@@ -73,7 +77,10 @@ public static partial class RecordCodec
     private static CMap TextMap<T>(IReadOnlyDictionary<string, T> d, Func<T, CborNode> f) =>
         new(d.Select(kv => new KeyValuePair<CborNode, CborNode>(new CText(kv.Key), f(kv.Value))).ToList());
 
-    /// <summary>Controleert het schema en bouwt het model. Gooit <see cref="CborRejectException"/> met reden Schema.</summary>
+    /// <summary>
+    /// Controleert het schema en bouwt het model. Gooit <see cref="CborRejectException"/> met reden Schema, of
+    /// VersieOnbekend als sleutel 0 niet 0 is.
+    /// </summary>
     public static ObpRecord Parse(CborNode root)
     {
         if (root is not CMap map) throw Fail("record moet een map zijn");
@@ -85,7 +92,8 @@ public static partial class RecordCodec
             f[key.Value] = v;
         }
 
-        if (UInt(Req(f, 0), "versie") != 0) throw Fail("onbekende versie");
+        var versie = UInt(Req(f, 0), "versie");
+        if (versie != 0) throw new CborRejectException(RejectReason.VersieOnbekend, $"recordversie {versie} is onbekend");
         var kindText = Text(Req(f, 1), "soort");
         var kind = kindText switch
         {
@@ -108,6 +116,7 @@ public static partial class RecordCodec
         var deviceId = Text(f[2], "device_id");
         if (!DeviceIdPattern().IsMatch(deviceId)) throw Fail("ongeldig device_id");
         var epoch = UInt32(f[3], "stream_epoch");
+        if (epoch == 0) throw Fail("stream_epoch mag niet 0 zijn");
         var seq = UInt(f[4], "seq");
         if (seq == 0) throw Fail("seq moet ≥ 1 zijn");
         var prev = Bytes(f[5], "prev_hash");
@@ -224,6 +233,7 @@ public static partial class RecordCodec
         if (gapKind == GapKind.Seq)
         {
             gapEpoch = UInt32(f.TryGetValue(21, out var n21) ? n21 : throw Fail("gat_epoch ontbreekt"), "gat_epoch");
+            if (gapEpoch == 0) throw Fail("gat_epoch mag niet 0 zijn");
         }
         else if (f.ContainsKey(21))
         {
@@ -289,12 +299,13 @@ public sealed record DecodeResult(ObpRecord? Record, byte[] Hash, RejectReason? 
 {
     public bool Ok => Record is not null;
 
-    public string? WireReason => Reason switch
-    {
-        null => null,
-        RejectReason.NietCanoniek => "niet-canoniek",
-        _ => "schema",
-    };
+    public string? WireReason => Reason?.Wire();
+
+    /// <summary>
+    /// Tijdelijke weigering: het record is misschien geldig voor een nieuwere versie van het knooppunt.
+    /// Het knooppunt bewaart het niet; het apparaat houdt het vast en biedt het later opnieuw aan.
+    /// </summary>
+    public bool Temporary => Reason == RejectReason.VersieOnbekend;
 }
 
 public static class RecordDecoder
@@ -303,6 +314,14 @@ public static class RecordDecoder
     public static DecodeResult Decode(ReadOnlyMemory<byte> bytes)
     {
         var hash = SHA256.HashData(bytes.Span);
+
+        // Eerst de versie, vóór de strenge controle: een nieuwere versie mag CBOR of sleutels gebruiken die
+        // versie 0 verbiedt, en mag dan niet definitief geweigerd worden (anders gooit het apparaat het weg).
+        if (PeekVersion(bytes) is { } v and not 0)
+        {
+            return new DecodeResult(null, hash, RejectReason.VersieOnbekend, $"recordversie {v} is onbekend");
+        }
+
         try
         {
             return new DecodeResult(RecordCodec.Parse(CborTree.Read(bytes)), hash, null, null);
@@ -310,6 +329,26 @@ public static class RecordDecoder
         catch (CborRejectException e)
         {
             return new DecodeResult(null, hash, e.Reason, e.Message);
+        }
+    }
+
+    /// <summary>
+    /// De recordversie als de bytes beginnen met een map waarvan het eerste paar <c>0: uint</c> is (in canonieke CBOR
+    /// staat sleutel 0 altijd vooraan); anders null. Leest soepel en kijkt niet verder dan dat ene paar.
+    /// </summary>
+    private static ulong? PeekVersion(ReadOnlyMemory<byte> bytes)
+    {
+        try
+        {
+            var r = new CborReader(bytes, CborConformanceMode.Lax);
+            if (r.PeekState() != CborReaderState.StartMap) return null;
+            r.ReadStartMap();
+            if (r.PeekState() != CborReaderState.UnsignedInteger || r.ReadUInt64() != 0) return null;
+            return r.PeekState() == CborReaderState.UnsignedInteger ? r.ReadUInt64() : null;
+        }
+        catch (Exception e) when (e is CborContentException or InvalidOperationException or OverflowException)
+        {
+            return null;
         }
     }
 }

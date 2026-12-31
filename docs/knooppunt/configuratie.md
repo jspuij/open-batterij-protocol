@@ -82,7 +82,7 @@ Het programma `Obp.Node` start de webserver, tenzij het eerste argument `token` 
 
 | Opdracht | Effect |
 |---|---|
-| `Obp.Node token nieuw <device_id>` | Maakt een **apparaattoken** (rol `device`) voor het meetkastje met dat id. |
+| `Obp.Node token nieuw <device_id>` | Maakt een **apparaattoken** (rol `device`) voor het meetkastje met dat id. Het id moet het patroon `^obp-[0-9a-f]{12}$` hebben (kleine letters); anders volgt een foutmelding en afsluitcode 2, want met een ander id zou het knooppunt elk record weigeren als `ander-apparaat`. |
 | `Obp.Node token nieuw beheer` | Maakt een **beheertoken** (rol `beheer`). De naam `beheer` is gereserveerd. |
 | `Obp.Node token lezer <naam>` | Maakt een **lezer-token** (rol `lezer`) met een vrij te kiezen naam, bijvoorbeeld `homeassistant`. |
 | `Obp.Node pin` | Toont de SPKI-pin van het certificaat in de datamap (maakt het certificaat aan als het nog niet bestaat). |

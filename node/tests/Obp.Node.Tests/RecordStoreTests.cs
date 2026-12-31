@@ -40,7 +40,7 @@ public sealed class RecordStoreTests : IDisposable
     }
 
     private static ObpRecord Kwartier(ulong seq, byte[] prev, uint epoch, string dev, ulong periodStart,
-        byte[]? block = null) => new()
+        byte[]? block = null, string firmware = "test", string[]? channels = null) => new()
     {
         Kind = RecordKind.Quarter,
         DeviceId = dev,
@@ -49,8 +49,8 @@ public sealed class RecordStoreTests : IDisposable
         PrevHash = prev,
         PeriodStart = periodStart,
         TimeSource = "ntp",
-        Firmware = "test",
-        Channels = new Dictionary<string, ChannelValue> { ["pv_ac"] = new(1000 + (long)seq, "ok", 15) },
+        Firmware = firmware,
+        Channels = (channels ?? ["pv_ac"]).ToDictionary(c => c, _ => new ChannelValue(1000 + (long)seq, "ok", 15)),
         Envoy = [],
         Blocks = new Dictionary<string, byte[]> { ["envoy"] = block ?? SHA256.HashData([(byte)seq]) },
         Serials = new Dictionary<string, string>(),
@@ -114,6 +114,107 @@ public sealed class RecordStoreTests : IDisposable
 
         clock.SetUtcNow(T0.AddSeconds(900 - 120)); // binnen de tolerantie van 2 minuten
         Assert.IsType<StoreOutcome.Stored>(store.Store(Dev, k[0]));
+    }
+
+    [Fact]
+    public void Onbekende_recordversie_is_tijdelijk_en_wordt_niet_bewaard()
+    {
+        var node = (Obp.Core.Cbor.CMap)RecordCodec.ToNode(RecordDecoder.Decode(Keten(1)[0]).Record!);
+        var v1 = Obp.Core.Cbor.CborTree.Write(new Obp.Core.Cbor.CMap(node.Entries
+            .Select(e => ((Obp.Core.Cbor.CUInt)e.Key).Value == 0 ? new(e.Key, new Obp.Core.Cbor.CUInt(1)) : e).ToList()));
+
+        var r = Assert.IsType<StoreOutcome.Later>(_store.Store(Dev, v1));
+
+        Assert.Equal("versie-onbekend", r.Reason);
+        Assert.Null(r.Epoch);
+        Assert.Null(r.Seq);
+        Assert.Equal(0, _store.RejectedCount(Dev));
+        Assert.False(_store.HasDevice(Dev));
+    }
+
+    [Fact]
+    public void Kwartier_meer_dan_24_uur_in_de_toekomst_is_definitief_onmogelijk()
+    {
+        var clock = new FakeTimeProvider(T0);
+        var store = new RecordStore(Directory.CreateDirectory(Path.Combine(_dir, "toekomst")).FullName, clock);
+        var nu = (ulong)T0.ToUnixTimeSeconds();
+
+        // Eindigt precies 24 uur na nu: nog tijdelijk.
+        var grens = RecordCodec.Encode(Kwartier(1, [], Ep, Dev, nu + 86400 - 900));
+        Assert.Equal("kwartier-niet-voorbij", Assert.IsType<StoreOutcome.Later>(store.Store(Dev, grens)).Reason);
+
+        // Eén kwartier verder: definitief, en bewaard in rejected.
+        var ver = RecordCodec.Encode(Kwartier(1, [], Ep, Dev, nu + 86400));
+        var f = Assert.IsType<StoreOutcome.Final>(store.Store(Dev, ver));
+        Assert.Equal("tijd-onmogelijk", f.Reason);
+        Assert.Equal((Ep, 1UL), (f.Epoch, f.Seq));
+        Assert.Equal(1, store.RejectedCount(Dev));
+
+        // Een period_start ver na het jaar 9999 mag geen uitzondering geven.
+        var absurd = RecordCodec.Encode(Kwartier(2, new byte[32], Ep, Dev, ulong.MaxValue - ulong.MaxValue % 900));
+        Assert.Equal("tijd-onmogelijk", Assert.IsType<StoreOutcome.Final>(store.Store(Dev, absurd)).Reason);
+    }
+
+    [Fact]
+    public void Geweigerde_voorganger_geeft_ketenstatus_geweigerd()
+    {
+        var k = Keten(1);
+        _store.Store(Dev, k[0]);
+        // seq 2 heeft een onmogelijke tijd (SNTP-sprong) en wordt definitief geweigerd; seq 3 klopt weer.
+        var twee = RecordCodec.Encode(Kwartier(2, SHA256.HashData(k[0]), Ep, Dev, (ulong)T0.ToUnixTimeSeconds() + 100 * 86400));
+        Assert.Equal("tijd-onmogelijk", Assert.IsType<StoreOutcome.Final>(_store.Store(Dev, twee)).Reason);
+        var drie = RecordCodec.Encode(Kwartier(3, SHA256.HashData(twee), Ep, Dev, (ulong)T0.ToUnixTimeSeconds() + 1800));
+        Assert.IsType<StoreOutcome.Stored>(_store.Store(Dev, drie));
+
+        Assert.Equal(ChainStatus.Rejected, _store.Chain(Dev, Ep, 3));
+
+        var dev = _store.All().Devices.Single();
+        Assert.Equal("geweigerd", dev.Chain);
+        var ep = dev.Epochs.Single();
+        Assert.Equal(0, ep.ChainOpen);
+        Assert.Equal(1, ep.ChainRejected);
+        Assert.Equal([new RejectedSeqDto(2, "tijd-onmogelijk")], ep.RejectedSeqs);
+    }
+
+    [Fact]
+    public void Weigering_van_ander_apparaat_verklaart_geen_gat()
+    {
+        var k = Keten(3);
+        _store.Store(Dev, k[0]);
+        _store.Store(Dev, k[2]);
+        // Het record seq 2 van een ander apparaat wordt onder dit token geweigerd; het verklaart seq 2 van Dev niet.
+        Assert.Equal("ander-apparaat",
+            Assert.IsType<StoreOutcome.Final>(_store.Store(Dev, Keten(2, dev: "obp-000000000001")[1])).Reason);
+        Assert.Equal(ChainStatus.Open, _store.Chain(Dev, Ep, 3));
+        Assert.Equal("onverklaard-gat", _store.All().Devices.Single().Chain);
+    }
+
+    [Fact]
+    public void Firmware_en_kanalen_negeren_toekomstige_kwartieren_en_verenigen_een_week()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_dir, "samenvatting")).FullName;
+        var ps = (ulong)T0.ToUnixTimeSeconds();
+        var r1 = RecordCodec.Encode(Kwartier(1, [], Ep, Dev, ps, firmware: "fw 1", channels: ["pv_ac", "bat_in"]));
+        var r2 = RecordCodec.Encode(Kwartier(2, SHA256.HashData(r1), Ep, Dev, ps + 900, firmware: "fw 2"));
+        // Een record met een tijd 20 uur verderop, opgeslagen terwijl de klok van het knooppunt (tijdelijk) vooruit liep.
+        var r3 = RecordCodec.Encode(Kwartier(3, SHA256.HashData(r2), Ep, Dev, ps + 20 * 3600, firmware: "fw kapot",
+            channels: ["vreemd"]));
+        var nu = new FakeTimeProvider(T0.AddHours(1));
+        var store = new RecordStore(dir, nu);
+        Assert.IsType<StoreOutcome.Stored>(store.Store(Dev, r1));
+        Assert.IsType<StoreOutcome.Stored>(store.Store(Dev, r2));
+        Assert.IsType<StoreOutcome.Stored>(new RecordStore(dir, new FakeTimeProvider(T0.AddHours(21))).Store(Dev, r3));
+
+        var dev = store.All().Devices.Single();
+        Assert.Equal("fw 2", dev.Firmware);                // niet "fw kapot"
+        Assert.Equal(["bat_in", "pv_ac"], dev.Channels);   // bat_in ontbreekt in het nieuwste kwartier maar blijft
+
+        // Ouder dan een week vóór het nieuwste kwartier telt niet meer mee.
+        var r4 = RecordCodec.Encode(Kwartier(4, SHA256.HashData(r3), 8, Dev, ps + 8 * 86400));
+        var later = new FakeTimeProvider(T0.AddDays(9));
+        var store2 = new RecordStore(dir, later);
+        Assert.IsType<StoreOutcome.Stored>(store2.Store(Dev, r4));
+        Assert.Equal(["pv_ac"], store2.All().Devices.Single().Channels);
     }
 
     [Fact]

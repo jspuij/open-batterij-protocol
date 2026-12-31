@@ -105,7 +105,7 @@ public static class Endpoints
 
         var epochs = new HashSet<uint>();
         var handled = new List<(uint? Epoch, ulong? Seq, string Reason, int Index)>();
-        var later = new List<(uint Epoch, ulong Seq, string Reason, int Index)>();
+        var later = new List<(uint? Epoch, ulong? Seq, string Reason, int Index)>();
         for (var i = 0; i < records.Count; i++)
         {
             switch (store.Store(dev, records[i]))
@@ -118,7 +118,7 @@ public static class Endpoints
                     handled.Add((f.Epoch, f.Seq, f.Reason, i));
                     break;
                 case StoreOutcome.Later l:
-                    epochs.Add(l.Epoch);
+                    if (l.Epoch is { } le) epochs.Add(le);
                     later.Add((l.Epoch, l.Seq, l.Reason, i));
                     break;
             }
@@ -156,9 +156,10 @@ public static class Endpoints
         w.WriteStartArray(later.Count);
         foreach (var (e, s, reason, idx) in later)
         {
+            // epoch en seq zijn null bij een onbekende recordversie.
             w.WriteStartArray(4);
-            w.WriteUInt32(e);
-            w.WriteUInt64(s);
+            if (e is { } ev) w.WriteUInt32(ev); else w.WriteNull();
+            if (s is { } sv) w.WriteUInt64(sv); else w.WriteNull();
             w.WriteTextString(reason);
             w.WriteInt32(idx);
             w.WriteEndArray();

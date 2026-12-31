@@ -7,15 +7,25 @@ public enum RejectReason
 {
     NietCanoniek,
     Schema,
+
+    /// <summary>Recordversie (sleutel 0) die dit knooppunt niet kent. Tijdelijk: het apparaat bewaart het record.</summary>
+    VersieOnbekend,
 }
 
 public sealed class CborRejectException(RejectReason reason, string detail) : Exception(detail)
 {
     public RejectReason Reason { get; } = reason;
 
-    public string WireReason => Reason switch
+    public string WireReason => Reason.Wire();
+}
+
+public static class RejectReasonExtensions
+{
+    /// <summary>De reden zoals die op de lijn staat.</summary>
+    public static string Wire(this RejectReason r) => r switch
     {
         RejectReason.NietCanoniek => "niet-canoniek",
+        RejectReason.VersieOnbekend => "versie-onbekend",
         _ => "schema",
     };
 }
@@ -53,7 +63,8 @@ public sealed record CMap(IReadOnlyList<KeyValuePair<CborNode, CborNode>> Entrie
 /// </summary>
 public static class CborTree
 {
-    private const int MaxDepth = 16;
+    /// <summary>Maximaal aantal niveaus; de bovenste waarde is niveau 1 (diepte 0).</summary>
+    public const int MaxDepth = 16;
 
     public static CborNode Read(ReadOnlyMemory<byte> bytes)
     {
@@ -86,7 +97,7 @@ public static class CborTree
 
     private static CborNode ReadNode(CborReader r, int depth)
     {
-        if (depth > MaxDepth)
+        if (depth >= MaxDepth)
         {
             throw new CborRejectException(RejectReason.Schema, "te diep genest");
         }

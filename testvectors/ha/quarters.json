@@ -889,7 +889,9 @@
             "chain_open": 0,
             "chain_broken": 0,
             "gap_explained": 1,
-            "gap_records": 2
+            "gap_records": 2,
+            "chain_rejected": 0,
+            "rejected_seqs": []
           },
           {
             "epoch": 8,
@@ -904,7 +906,9 @@
             "chain_open": 0,
             "chain_broken": 0,
             "gap_explained": 0,
-            "gap_records": 0
+            "gap_records": 0,
+            "chain_rejected": 0,
+            "rejected_seqs": []
           },
           {
             "epoch": 9,
@@ -919,7 +923,9 @@
             "chain_open": 0,
             "chain_broken": 0,
             "gap_explained": 0,
-            "gap_records": 0
+            "gap_records": 0,
+            "chain_rejected": 0,
+            "rejected_seqs": []
           }
         ]
       }

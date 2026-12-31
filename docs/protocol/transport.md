@@ -45,7 +45,7 @@ Bij een verwerkt verzoek antwoordt het knooppunt met `200` en een CBOR-map (`app
 |---|---|---|
 | 0 | `opgeslagen` | `[[epoch, van, tot], …]`: alle aaneengesloten bereiken van opgeslagen `seq`'s, **voor elke epoch die in het verzoek voorkwam** (niet alleen de records uit deze batch). `van` en `tot` zijn inclusief. Gesorteerd op epoch, dan op `van`. |
 | 1 | `afgehandeld` | `[[epoch, seq, reden, index], …]`: **definitief** geweigerd. `epoch` en `seq` zijn `null` als het record niet te decoderen was. |
-| 2 | `later` | `[[epoch, seq, reden, index], …]`: **tijdelijk** geweigerd; later opnieuw aanbieden. |
+| 2 | `later` | `[[epoch, seq, reden, index], …]`: **tijdelijk** geweigerd; later opnieuw aanbieden. `epoch` en `seq` zijn `null` bij `versie-onbekend`. |
 
 `index` is de positie (vanaf 0) van het record in de batch. Een client moet afgehandelde en uitgestelde records via `index` koppelen, niet via (`epoch`, `seq`): bij een onleesbaar record zijn die onbekend.
 
@@ -60,7 +60,9 @@ De epoch van een record met de weigering `ander-apparaat` telt niet mee voor sle
 | `ander-apparaat` | definitief | `device_id` in het record is niet het apparaat van het token. |
 | `seq-conflict` | definitief | Er staat al een record met dezelfde (`device_id`, epoch, `seq`) maar met andere bytes. |
 | `tijd-niet-oplopend` | definitief | `period_start` loopt niet strikt op ten opzichte van de buurkwartieren in dezelfde epoch. |
-| `kwartier-niet-voorbij` | tijdelijk | `period_start + 900 > nu + 120 s`: het kwartier is volgens de klok van het knooppunt nog niet voorbij (2 minuten tolerantie). |
+| `tijd-onmogelijk` | definitief | `period_start + 900 > nu + 24 h`: zo ver vooruit kan geen echt kwartier liggen (bijvoorbeeld na een kloksprong in het meetkastje). Definitief, zodat zo'n record het watermark niet eeuwig tegenhoudt. |
+| `kwartier-niet-voorbij` | tijdelijk | `nu + 120 s < period_start + 900 ≤ nu + 24 h`: het kwartier is volgens de klok van het knooppunt nog niet voorbij (2 minuten tolerantie). |
+| `versie-onbekend` | tijdelijk | Sleutel 0 is een andere versie dan `0`. Het knooppunt bewaart niets; het meetkastje houdt het record vast tot het knooppunt is bijgewerkt. Zie [Validatie](records.md#validatie-door-het-knooppunt). |
 
 Definitief geweigerde records worden bewaard in een aparte, alleen toevoegende tabel (`rejected`), met reden, detail en hash. Een record dat precies zo al is opgeslagen, geldt als opgeslagen (idempotent) en verschijnt niet in sleutel 1.
 
@@ -121,12 +123,14 @@ Content-Type: application/octet-stream
 | `201` | Nieuw blok opgeslagen | Klaar |
 | `200` | Blok was er al | Klaar |
 | `400` | Pad is geen 64 hex-tekens | — |
-| `404` | Geen opgeslagen record van dit apparaat verwijst naar deze hash | Opnieuw proberen (het record is misschien nog niet binnen); na 10 keer opgeven met een alarm |
-| `413` | Blok groter dan 1 MB | Opgeven, alarm |
-| `422` | De SHA-256 van de body is niet gelijk aan de hash in het pad | Opgeven, alarm |
+| `404` | Geen opgeslagen record van dit apparaat verwijst naar deze hash | Opnieuw proberen met wachttijd; na 10 keer `404` voor hetzelfde blok opgeven met een alarm en als verloren melden |
+| `413` | Blok groter dan 1 MB | Opgeven, alarm, als verloren melden |
+| `422` | De SHA-256 van de body is niet gelijk aan de hash in het pad | Opgeven, alarm, als verloren melden |
 | `401` / `403` | Zie [Tokens](#tokens-en-rollen) | Opnieuw proberen met wachttijd |
 
 Het knooppunt controleert eerst de verwijzing en dan pas de hash.
+
+Een blok wordt pas aangeboden als **alle records bevestigd** zijn (geen record meer na het recordwatermark). Het record dat naar het blok verwijst is dan zeker binnen, dus een `404` betekent echt dat geen opgeslagen record ernaar verwijst. Tot en met firmware 0.1.3 stuurde de referentiefirmware blokken ook terwijl er nog records onderweg waren; bij een achterstand gaf dat `404`'s die als fout telden, een oplopende wachttijd, en na tien keer een opgegeven blok dat niet als verloren werd gemeld.
 
 ## `POST /v1/blocks/lost`
 
@@ -140,6 +144,7 @@ Content-Type: application/cbor
 
 - Body: een CBOR-array met definite length, elk element een SHA-256 van 32 bytes; maximaal 64 KB.
 - Het knooppunt registreert elke hash als `verloren`, maar alleen als een record van dit apparaat ernaar verwijst. Een hash die al gemeld is, wordt genegeerd.
+- Een meetkastje meldt daarom pas als alle records bevestigd zijn. De referentiefirmware stuurt maximaal 64 hashes per verzoek en houdt de rest voor de volgende ronde.
 - Antwoord: `204 No Content`. Een element dat geen 32 bytes is, of een ongeldige body, geeft `400`.
 
 !!! note "Elke 2xx is geslaagd"
@@ -158,15 +163,15 @@ Elke entry heeft een **schrijfteller** (u64) die nooit terugloopt, ook niet bij 
 
 De uploadlus van de referentiefirmware:
 
-1. **Records:** de eerstvolgende entries na het watermark, in schrijfvolgorde en ongeacht de epoch, in batches van maximaal 32.
-2. **Blokken:** het eerstvolgende blok na het blokwatermark, met `PUT`. Records gaan dus altijd voor blokken.
-3. **Verloren blokken:** de verzamelde hashes, met `POST /v1/blocks/lost`.
+1. **Records:** de eerstvolgende entries na het watermark, in schrijfvolgorde en ongeacht de epoch, in batches van maximaal 32. Een entry die niet te lezen is (bijvoorbeeld een record dat groter is dan deze firmware aankan) wordt met een alarm in het log overgeslagen; het watermark gaat er daarna overheen, en het knooppunt ziet op die `seq` een onverklaard gat.
+2. **Blokken:** pas als er geen records meer na het watermark staan, het eerstvolgende blok na het blokwatermark, met `PUT`. Records gaan dus altijd voor blokken.
+3. **Verloren blokken:** ook pas als alle records bevestigd zijn, de verzamelde hashes, maximaal 64 per verzoek, met `POST /v1/blocks/lost`.
 
 | Situatie | Gedrag |
 |---|---|
 | Vooruitgang geboekt | Direct de volgende ronde. |
 | Niets te doen | Wachten op een nieuw record of een nieuwe wifi-verbinding, maximaal 60 s. |
-| Fout (netwerk, status ≠ `200` bij records, onleesbaar ack-antwoord, `5xx` bij blokken) | Wachten met oplopende wachttijd: 5 s, 10 s, 20 s, 40 s, 60 s, 60 s, … Teruggezet naar 5 s bij elk nieuw vastgelegd record en bij elke nieuwe wifi-verbinding. |
+| Fout (netwerk, status ≠ `200` bij records, onleesbaar ack-antwoord, `404` of `5xx` bij blokken) | Wachten met oplopende wachttijd: 5 s, 10 s, 20 s, 40 s, 60 s, 60 s, … Teruggezet naar 5 s bij elk nieuw vastgelegd record en bij elke nieuwe wifi-verbinding. |
 | Alleen uitgestelde records | Geen vooruitgang; wachten zoals bij "niets te doen". |
 
 Verbindingen hebben een time-out van 15 s en geen keep-alive.

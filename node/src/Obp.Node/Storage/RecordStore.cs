@@ -11,8 +11,11 @@ public abstract record StoreOutcome
     /// <summary>Definitief geweigerd. Het record is bewaard in <c>rejected</c>; de ESP mag het vrijgeven.</summary>
     public sealed record Final(uint? Epoch, ulong? Seq, string Reason, string? Detail) : StoreOutcome;
 
-    /// <summary>Tijdelijk geweigerd; later opnieuw aanbieden.</summary>
-    public sealed record Later(uint Epoch, ulong Seq, string Reason) : StoreOutcome;
+    /// <summary>
+    /// Tijdelijk geweigerd; later opnieuw aanbieden. Niet bewaard. <c>Epoch</c> en <c>Seq</c> zijn null als het record
+    /// een onbekende versie heeft (dan is niet bekend wat de sleutels betekenen).
+    /// </summary>
+    public sealed record Later(uint? Epoch, ulong? Seq, string Reason) : StoreOutcome;
 }
 
 public enum ChainStatus
@@ -21,6 +24,9 @@ public enum ChainStatus
     Open,
     Broken,
     GapExplained,
+
+    /// <summary>De voorganger ontbreekt, maar is definitief geweigerd (staat in <c>rejected</c>).</summary>
+    Rejected,
 }
 
 public enum BlockStatus
@@ -47,6 +53,13 @@ public enum BlockPut
 public sealed partial class RecordStore
 {
     public static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// Eindigt een kwartier meer dan dit na de klok van het knooppunt, dan is het record definitief onmogelijk
+    /// (<c>tijd-onmogelijk</c>) in plaats van tijdelijk (<c>kwartier-niet-voorbij</c>). Anders zou één record met een
+    /// verkeerde tijd het watermark van het apparaat voor altijd tegenhouden.
+    /// </summary>
+    public static readonly TimeSpan MaxFuture = TimeSpan.FromHours(24);
 
     private readonly string _dir;
     private readonly string _cs;
@@ -100,6 +113,8 @@ public sealed partial class RecordStore
 
     private long Now => _clock.GetUtcNow().ToUnixTimeMilliseconds();
 
+    internal DateTimeOffset UtcNow => _clock.GetUtcNow();
+
     public StoreOutcome Store(string deviceId, ReadOnlyMemory<byte> bytes)
     {
         var d = RecordDecoder.Decode(bytes);
@@ -124,6 +139,12 @@ public sealed partial class RecordStore
 
         if (!d.Ok)
         {
+            if (d.Temporary)
+            {
+                tx.Rollback();
+                return new StoreOutcome.Later(null, null, d.WireReason!);
+            }
+
             return Reject(null, null, d.WireReason!, d.Detail);
         }
 
@@ -151,8 +172,16 @@ public sealed partial class RecordStore
 
         if (r.Kind == RecordKind.Quarter)
         {
-            var end = DateTimeOffset.FromUnixTimeSeconds((long)r.PeriodStart!.Value + 900);
-            if (end > _clock.GetUtcNow() + ClockSkew)
+            // In milliseconden en als decimal: period_start kan elke uint zijn, ook ver na het jaar 9999.
+            var endMs = (decimal)r.PeriodStart!.Value * 1000 + 900_000;
+            bool After(TimeSpan tolerance) => endMs > Now + (decimal)tolerance.TotalMilliseconds;
+            if (After(MaxFuture))
+            {
+                return Reject(r.Epoch, r.Seq, "tijd-onmogelijk",
+                    $"kwartier eindigt meer dan {MaxFuture.TotalHours:0} uur na de klok van het knooppunt");
+            }
+
+            if (After(ClockSkew))
             {
                 tx.Rollback();
                 return new StoreOutcome.Later(r.Epoch, r.Seq, "kwartier-niet-voorbij");
@@ -262,7 +291,21 @@ public sealed partial class RecordStore
             return predHash.AsSpan().SequenceEqual(prev) ? ChainStatus.Ok : ChainStatus.Broken;
         }
 
-        return IsGapExplained(c, deviceId, epoch, seq - 1) ? ChainStatus.GapExplained : ChainStatus.Open;
+        if (IsGapExplained(c, deviceId, epoch, seq - 1)) return ChainStatus.GapExplained;
+        return RejectedReason(c, deviceId, epoch, seq - 1) is not null ? ChainStatus.Rejected : ChainStatus.Open;
+    }
+
+    /// <summary>
+    /// De reden waarom (epoch, seq) van dit apparaat definitief is geweigerd, of null. Weigeringen met
+    /// <c>ander-apparaat</c> tellen niet: hun epoch en seq horen bij een ander apparaat.
+    /// </summary>
+    internal static string? RejectedReason(SqliteConnection c, string deviceId, uint epoch, ulong seq)
+    {
+        using var q = Cmd(c, """
+            SELECT reason FROM rejected WHERE device_id=$d AND epoch=$e AND seq=$s AND reason <> 'ander-apparaat'
+            ORDER BY id LIMIT 1
+            """, ("$d", deviceId), ("$e", (long)epoch), ("$s", (long)seq));
+        return q.ExecuteScalar() as string;
     }
 
     public bool IsGapExplained(string deviceId, uint epoch, ulong seq)

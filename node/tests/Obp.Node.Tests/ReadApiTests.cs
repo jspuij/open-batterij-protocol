@@ -328,6 +328,46 @@ public sealed class ReadApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Seq_gat_met_ontbrekende_buur_loopt_open_door()
+    {
+        // Epoch 7: seq 1 (Q0) is er; seq 2..3 zijn verloren; het gat-record (seq 4) is er, maar geen kwartier erna.
+        var a = new Chain(7);
+        var r1 = a.Quarter(Q(0), 1000, "ok");
+        a.Quarter(Q(1), 1010, "ok");
+        a.Quarter(Q(2), 1020, "ok");
+        var gat = a.SeqGap(2, 3, "ring-vol");
+        Assert.IsType<StoreOutcome.Stored>(_store.Store(Dev, r1));
+        Assert.IsType<StoreOutcome.Stored>(_store.Store(Dev, gat));
+
+        // Een venster ver na Q0: het gat begint na Q0 en heeft geen bekend einde, dus het overlapt.
+        var page = await Get($"/v1/devices/{Dev}/quarters?from={Q(8)}&to={Q(12)}");
+        var g = page.GetProperty("items").EnumerateArray().Single();
+        Assert.Equal("seq", g.GetProperty("gap_kind").GetString());
+        Assert.Equal(Q(1), g.GetProperty("time_from").GetInt64());
+        Assert.Equal(JsonValueKind.Null, g.GetProperty("time_to").ValueKind);
+
+        // Een venster dat eindigt vóór het begin van het gat bevat het niet.
+        var before = await Get($"/v1/devices/{Dev}/quarters?from={Q(-4)}&to={Q(1)}");
+        Assert.Equal(["q"], before.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("kind").GetString()));
+    }
+
+    [Fact]
+    public async Task Apparaat_met_alleen_weigeringen_heeft_lege_kwartieren()
+    {
+        Assert.IsType<StoreOutcome.Final>(_store.Store(Dev, new byte[] { 0xff }));
+        var devices = await Get("/v1/devices");
+        var dev = devices.GetProperty("devices").EnumerateArray().Single();
+        Assert.Equal(Dev, dev.GetProperty("device_id").GetString());
+        Assert.Equal(1, dev.GetProperty("rejected").GetInt32());
+
+        var page = await Get($"/v1/devices/{Dev}/quarters?after_rx=0");
+        Assert.Empty(page.GetProperty("items").EnumerateArray());
+        Assert.Equal(0, page.GetProperty("next_rx").GetInt64());
+        var window = await Get($"/v1/devices/{Dev}/quarters?from={Q(0)}&to={Q(4)}");
+        Assert.Empty(window.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Onbekend_apparaat_is_404()
     {
         var lezer = _tokens.Create("t", Role.Lezer);

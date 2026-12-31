@@ -16,7 +16,8 @@ Records en meetblokken zijn **deterministische CBOR** volgens RFC 8949 §4.2.1, 
 | Toegestane typen | `uint` (major type 0), negatieve gehele getallen (major type 1, binnen int64), tekst (3), bytes (2), array (4), map (5) en `null` (`f6`). |
 | Verboden | Floats, `true`/`false`, `undefined`, tags, gehele getallen buiten int64 voor velden van type `int`. |
 | Geen extra bytes | Na de bovenste waarde volgt niets meer. |
-| Nesting | Maximaal 16 niveaus diep. |
+| Geldige UTF-8 | Tekst (major type 3) is geldige UTF-8. Anders: `niet-canoniek`. |
+| Nesting | Maximaal 16 niveaus diep; de bovenste waarde is niveau 1. Dieper geeft `schema`. |
 
 !!! note "Waarom één sleuteltype per map"
     Omdat alle sleutels in een map hetzelfde major type hebben, valt de volgorde "eerst op lengte, dan bytewise" (de oudere canonieke CBOR van RFC 7049) samen met de bytewise volgorde van RFC 8949 §4.2.1. Implementaties mogen dus elke van beide sorteerregels gebruiken. De .NET-referentie gebruikt `CborConformanceMode.Canonical` plus een eigen controle op gemengde sleuteltypes.
@@ -31,10 +32,10 @@ Elk record, van welke soort ook, heeft deze velden.
 
 | Sleutel | Naam | CBOR-type | Regel |
 |---|---|---|---|
-| 0 | `versie` | uint | Altijd `0`. Een andere waarde: `schema`. |
+| 0 | `versie` | uint | Altijd `0`. Een andere uint: tijdelijk geweigerd met `versie-onbekend` (zie [Validatie](#validatie-door-het-knooppunt)). Geen uint: `schema`. |
 | 1 | `soort` | tekst | `"q"` (kwartier) of `"gap"` (gat). |
 | 2 | `device_id` | tekst | `"obp-"` + precies 12 hex-cijfers in **kleine letters** (het wifi-STA-MAC-adres). Patroon `^obp-[0-9a-f]{12}$`. |
-| 3 | `stream_epoch` | uint | Past in 32 bits (0 … 4294967295). De firmware kiest nooit 0. |
+| 3 | `stream_epoch` | uint | 1 … 4294967295 (32 bits). 0 is ongeldig: `schema`. |
 | 4 | `seq` | uint | ≥ 1. |
 | 5 | `prev_hash` | bytes | **Leeg** (`40`) bij `seq` 1; anders precies 32 bytes: de recordhash van `seq − 1` in dezelfde epoch. |
 | 7 | `tijdbron` | tekst | `"ntp"` of `"p1"`. |
@@ -79,7 +80,7 @@ Een gat-record staat gewoon in de keten (het heeft een eigen `seq` en `prev_hash
 | Sleutel | Naam | CBOR-type | Regel |
 |---|---|---|---|
 | 20 | `gat_soort` | tekst | `"seq"`: records zijn verloren gegaan. `"tijd"`: er is niet gemeten. |
-| 21 | `gat_epoch` | uint (32 bits) | **Verplicht bij `"seq"`, verboden bij `"tijd"`.** De epoch waarin de verloren records vielen. |
+| 21 | `gat_epoch` | uint (32 bits) | **Verplicht bij `"seq"`, verboden bij `"tijd"`.** De epoch waarin de verloren records vielen; net als `stream_epoch` nooit 0. |
 | 22 | `gat_van` | uint | Bij `"seq"`: eerste verloren `seq`. Bij `"tijd"`: eerste niet-gemeten seconde (Unix-s). |
 | 23 | `gat_tot` | uint | Idem, **inclusief**. `gat_van ≤ gat_tot`. |
 | 24 | `gat_reden` | tekst | `ring-vol`, `herstart`, `geen-tijd` of `stroomuitval`. |
@@ -89,7 +90,7 @@ Een gat-record staat gewoon in de keten (het heeft een eigen `seq` en `prev_hash
 **Verboden:** 6, 10–19 en elke andere sleutel.
 
 !!! note "Sleutel 9 bij gat-records"
-    Het schema staat sleutel 9 toe bij een gat-record met `seq` 1. De referentiefirmware schrijft sleutel 9 echter alleen in het eerste **kwartier**record van een epoch en laat hem bij gat-records altijd weg.
+    Het schema staat sleutel 9 toe bij een gat-record met `seq` 1. De referentiefirmware zet sleutel 9 in het record met `seq` 1 van een nieuwe epoch, welk soort dat ook is. Meestal is dat het eerste kwartierrecord. Moet de ring bij de eerste schrijfactie van een nieuwe epoch onbevestigde records wissen, dan krijgt het `"seq"`-gat-record `seq` 1 en draagt dat sleutel 9; het eerste kwartierrecord (`seq` 2) heeft hem dan niet. Tot en met firmware 0.1.3 liet de firmware sleutel 9 in dat geval helemaal weg.
 
 ## Tijd
 
@@ -115,13 +116,14 @@ De firmware gebruikt de wandklok na de eerste geslaagde SNTP-synchronisatie. Zon
 
 Het knooppunt controleert elk record in deze volgorde. De eerste fout bepaalt de weigering.
 
-1. CBOR is canoniek en bevat alleen toegestane typen → anders `niet-canoniek` (sortering, codering, indefinite lengths, gemengde sleuteltypes, extra bytes) of `schema` (floats, tags, booleans, te diep).
+0. Begint het record met een map waarvan het eerste paar `0: n` is met `n` een uint ≠ 0, dan volgt meteen de **tijdelijke** weigering `versie-onbekend`, zonder verdere controle. Een nieuwere versie mag sleutels, typen of CBOR gebruiken die versie 0 verbiedt; het meetkastje houdt zo'n record vast tot het knooppunt is bijgewerkt.
+1. CBOR is canoniek en bevat alleen toegestane typen → anders `niet-canoniek` (sortering, codering, indefinite lengths, gemengde sleuteltypes, extra bytes, ongeldige UTF-8) of `schema` (floats, tags, booleans, te diep).
 2. Bovenste waarde is een map met alleen uint-sleutels.
-3. Versie is 0, soort is `"q"` of `"gap"`.
+3. Versie is de uint `0` (een andere uint is al bij stap 0 afgevangen), soort is `"q"` of `"gap"`.
 4. Verplichte sleutels zijn aanwezig, geen sleutels buiten de toegestane set.
 5. Typen en waardebereiken per veld zoals in de tabellen hierboven (device_id-patroon, `seq ≥ 1`, lengte van `prev_hash`, `period_start % 900`, bekende kanaalstatus, minuten precies 15 elementen, blokhashes precies 32 bytes, bekende `gat_reden`, …).
 
-Alle schemafouten geven de weigering `schema`. Daarna volgen de controles op opslagniveau (`ander-apparaat`, `seq-conflict`, `kwartier-niet-voorbij`, `tijd-niet-oplopend`); zie [Transport](transport.md#weigeringen).
+Alle schemafouten geven de weigering `schema`; die is definitief, ook bij onbekende sleutels in versie 0. Daarna volgen de controles op opslagniveau (`ander-apparaat`, `seq-conflict`, `tijd-onmogelijk`, `kwartier-niet-voorbij`, `tijd-niet-oplopend`); zie [Transport](transport.md#weigeringen).
 
 ## Voorbeeld
 

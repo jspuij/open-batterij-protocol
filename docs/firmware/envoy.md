@@ -28,6 +28,8 @@ Regels bij het lezen:
 - `wNow` is op sommige firmware een kommagetal; de firmware rondt af op hele watts.
 - `readingTime` is optioneel. In het meetblok staat de kolom alleen als elke poll van het kwartier een `readingTime` had, anders `null`.
 - Mislukt het tweede verzoek, dan telt de poll toch: de omvormerdetails zijn aanvullend.
+- Meldt de Envoy meer dan 32 micro-omvormers, dan gaan de eerste 32 uit het antwoord in het meetblok en logt de firmware een waarschuwing (tot en met firmware 0.1.3 vielen dan alle omvormerdetails weg). Het kanaal `pv_ac` merkt daar niets van: dat komt uit `/production.json`.
+- De token mag maximaal 2000 tekens lang zijn; `set envoy_token` weigert een langere.
 
 Alle polls van een kwartier komen in het meetblok van bron `envoy`: ontvangsttijd (ms), `whLifetime`, `wNow`, `readingTime` en per omvormer de reeks laatste rapporten. Zie [Meetblokken](../protocol/meetblokken.md).
 

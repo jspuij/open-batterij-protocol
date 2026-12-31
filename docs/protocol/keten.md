@@ -27,6 +27,8 @@ Een `seq` wordt pas toegekend op het moment dat het record in de log-ring in fla
 
 De ring is de **enige bron van waarheid** voor de laatste `seq` en de laatste hash. Na een herstart haalt de firmware het nieuwste geldige record uit de ring en berekent de hash daarvan opnieuw. In NVS staan alleen de `stream_epoch` en het watermark (tot waar het knooppunt alles heeft bevestigd).
 
+Daarvoor hoeft het record niet te parsen: epoch en `seq` staan ook in de (CRC-beschermde) kop van de ring-entry, en de hash gaat over de ruwe bytes. Een record dat deze firmware niet begrijpt (bijvoorbeeld na een downgrade, of groter dan ze zelf maakt) houdt de start dus niet tegen en de keten loopt gewoon door. Kunnen zelfs de ruwe bytes niet gelezen worden, dan valt de firmware **niet** terug op een ouder record (de volgende `seq` zou dan al bestaan), maar kiest ze een nieuwe epoch; zie hieronder. Gegevens in de ring worden daarbij nooit gewist. Tot en met firmware 0.1.3 bleef het meetkastje in dat geval steeds opnieuw opstarten.
+
 ## Herstart
 
 Bij een gewone herstart (reset, firmware-update, kortstondige stroomuitval) blijft de epoch gelijk en loopt de keten door:
@@ -43,11 +45,12 @@ De samples van het lopende kwartier staan in het RAM; bij stroomuitval gaan die 
 De firmware kiest een nieuwe `stream_epoch` als:
 
 - NVS geen epoch bevat (eerste start, na `erase-flash`), of
-- de ring **minder** bevat dan het watermark in NVS belooft. Dan is de toestand verloren gegaan (bijvoorbeeld een gewiste `obp_rec`-partitie), en zou doortellen het risico geven dat een `seq` met andere inhoud wordt hergebruikt.
+- de ring **minder** bevat dan het watermark in NVS belooft. Dan is de toestand verloren gegaan (bijvoorbeeld een gewiste `obp_rec`-partitie), en zou doortellen het risico geven dat een `seq` met andere inhoud wordt hergebruikt, of
+- het nieuwste record in de ring niet te lezen is, zodat de laatste `seq` en hash onbekend zijn. Het eerste record van de nieuwe epoch heeft dan geen sleutel 9.
 
 De nieuwe epoch is een willekeurig 32-bits getal ongelijk aan 0, gemaakt met de hardware-RNG terwijl de radio aan staat. Een nieuwe epoch begint weer bij `seq` 1.
 
-Staat het laatste record van de vorige epoch nog in de ring, dan neemt de firmware de hash daarvan op in **sleutel 9 (`vorige_epoch_hash`)** van het eerste kwartierrecord van de nieuwe epoch. Zo blijven twee stromen aan elkaar te koppelen, als dat kan.
+Staat het laatste record van de vorige epoch nog in de ring, dan neemt de firmware de hash daarvan op in **sleutel 9 (`vorige_epoch_hash`)** van het record met `seq` 1 van de nieuwe epoch. Zo blijven twee stromen aan elkaar te koppelen, als dat kan. Sleutel 9 mag alleen bij `seq` 1. Meestal is dat het eerste kwartierrecord; moet de ring bij die eerste schrijfactie onbevestigde records wissen, dan neemt een `"seq"`-gat-record `seq` 1 en draagt dat sleutel 9.
 
 !!! note "Sleutel 9 wordt nog niet gecontroleerd"
     Het knooppunt controleert alleen het formaat van `vorige_epoch_hash` (32 bytes, alleen bij `seq` 1). Het koppelt epochs nog niet aan elkaar en toont geen ketenstatus over epochgrenzen heen. Records met `seq` 1 hebben altijd ketenstatus `ok`.
@@ -69,7 +72,7 @@ Een gat-record maakt verlies expliciet. Het heeft zelf een plek in de keten (eig
 | `ring-vol` | `"seq"`-gat: de recordring moest records wissen die nog niet bevestigd waren. |
 | `stroomuitval` | `"tijd"`-gat na een start door inschakelen of brown-out. |
 | `herstart` | `"tijd"`-gat na elke andere herstart (software-reset, watchdog, firmware-update). |
-| `geen-tijd` | Toegestaan in het schema voor een periode zonder geldige tijd; de huidige firmware gebruikt hiervoor `herstart` of `stroomuitval`, afhankelijk van de reden van de start. |
+| `geen-tijd` | `"tijd"`-gat voor kwartieren die **tijdens het draaien** zijn overgeslagen, zonder herstart: de klok sprong vooruit (bijvoorbeeld een SNTP-correctie), of een kwartierrecord kon niet worden vastgelegd. Na een start gebruikt de firmware `herstart` of `stroomuitval`. |
 
 ### `"seq"`-gaten: ring vol
 
@@ -94,6 +97,8 @@ Na elke start bepaalt de firmware het lopende kwartier \(q_0\). Is er in de huid
 
 Het kwartier \(q_0\) zelf wordt wel (gedeeltelijk) gemeten en krijgt een kwartierrecord met status `deels`. Na een nieuwe epoch volgt geen tijdgat: er is dan geen laatste kwartierrecord in die epoch.
 
+Dezelfde controle doet de firmware vóór **elk** kwartierrecord, ook tijdens het draaien (sinds firmware 0.1.4). Ontbreken er sinds het laatste vastgelegde kwartier kwartieren, omdat de klok vooruitsprong of omdat het vastleggen van een kwartier mislukte, dan komt er eerst een `"tijd"`-gat-record met reden `geen-tijd`. Een kwartier dat al door een eerder tijdgat is verklaard, krijgt geen tweede gat, ook niet na een herstart.
+
 ## Wat het knooppunt controleert
 
 ### Bij ontvangst
@@ -104,6 +109,7 @@ Het kwartier \(q_0\) zelf wordt wel (gedeeltelijk) gemeten en krijgt een kwartie
 | `device_id` in het record = apparaat van het token | Anders `ander-apparaat`. |
 | (`device_id`, epoch, seq) bestaat al met **dezelfde** hash | Idempotent: geldt als opgeslagen. |
 | (`device_id`, epoch, seq) bestaat al met een **andere** hash | `seq-conflict`; het record wordt bewaard in de tabel `rejected`. |
+| Kwartier ver in de toekomst: `period_start + 900 > nu + 24 h` | Definitief geweigerd: `tijd-onmogelijk`. |
 | Kwartier nog niet voorbij: `period_start + 900 > nu + 120 s` | Tijdelijk geweigerd: `kwartier-niet-voorbij`. |
 | `period_start` niet strikt oplopend ten opzichte van het dichtstbijzijnde kwartierrecord met lagere én met hogere `seq` in dezelfde epoch | `tijd-niet-oplopend`. Werkt ook als records ongeordend binnenkomen. |
 
@@ -118,7 +124,8 @@ De ketenstatus is afgeleide toestand: hij wordt bij het opvragen berekend, zodat
 | **ok** | `seq` is 1, of het record `seq − 1` is aanwezig en zijn hash is gelijk aan `prev_hash`. |
 | **breuk** | Het record `seq − 1` is aanwezig, maar zijn hash is ongelijk aan `prev_hash`. |
 | **gat verklaard** | Het record `seq − 1` ontbreekt, maar een `"seq"`-gat-record van hetzelfde apparaat dekt het: `gat_epoch` = epoch en `gat_van ≤ seq − 1 ≤ gat_tot`. Het gat-record mag in een andere epoch staan. |
-| **open** (onverklaard gat) | Het record `seq − 1` ontbreekt en geen gat-record dekt het. Dit kan tijdelijk zijn: het record is misschien nog onderweg. |
+| **geweigerd** | Het record `seq − 1` ontbreekt, geen gat-record dekt het, maar het knooppunt heeft het definitief geweigerd (het staat in `rejected`, met een andere reden dan `ander-apparaat`). Het komt dus nooit meer; de reden staat in de lees-API. |
+| **open** (onverklaard gat) | Het record `seq − 1` ontbreekt, geen gat-record dekt het en het is niet geweigerd. Dit kan tijdelijk zijn: het record is misschien nog onderweg. |
 
 ```mermaid
 stateDiagram-v2
@@ -138,10 +145,11 @@ stateDiagram-v2
 | Waarde | Betekenis |
 |---|---|
 | `breuk` | In minstens één epoch heeft een record een `prev_hash` die niet past bij zijn voorganger. Gaat voor alles. |
-| `onverklaard-gat` | Geen breuk, maar in minstens één epoch ontbreekt een voorganger zonder dekkend gat-record. |
-| `ok` | Geen breuk en geen onverklaard gat. Verklaarde gaten zijn `ok`. |
+| `onverklaard-gat` | Geen breuk, maar in minstens één epoch ontbreekt een voorganger zonder dekkend gat-record en zonder weigering. |
+| `geweigerd` | Geen breuk en geen onverklaard gat, maar in minstens één epoch is een ontbrekende voorganger definitief geweigerd. |
+| `ok` | Geen van de bovenstaande. Verklaarde gaten zijn `ok`. |
 
-Per epoch staan daarnaast de tellingen `chain_open`, `chain_broken`, `gap_explained` en `gap_records`, plus de aaneengesloten bereiken van opgeslagen `seq`'s. Zie [Lees-API](../knooppunt/lees-api.md).
+Per epoch staan daarnaast de tellingen `chain_open`, `chain_broken`, `gap_explained`, `chain_rejected` (met `rejected_seqs`: seq en reden) en `gap_records`, plus de aaneengesloten bereiken van opgeslagen `seq`'s. Zie [Lees-API](../knooppunt/lees-api.md).
 
 !!! warning "Een verklaard gat is geen geldig kwartier"
     Een gat-record maakt de keten sluitend, maar de kwartieren in het gat zijn voor de correctie **ongeldig**. De rekenregels passen daar de vervalregel toe; zie [Rekenregels](../rekenregels/index.md).

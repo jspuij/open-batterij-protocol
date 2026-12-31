@@ -79,7 +79,7 @@ De HA-berekening heeft geen P4, geen KNMI, geen ruwe meetblokken en geen hulpkan
 
 Na een herstart kan de recorder van Home Assistant de 5-minutenblokken van de stilstand vullen met een vlakke stand. De kwartierverschillen lijken dan geldig, maar alles wat er in die tijd gebeurde, komt in één keer in het eerste blok na de herstart. Daarom leest de implementatie onderbrekingen uit de states-tabel van de recorder:
 
-- **Levensteken.** Een entiteit die elke seconde verandert, zoals de tijdstempel van het P1-telegram. Een gat van meer dan 120 s geldt als onderbreking. Is er geen levensteken, dan geldt de hele periode als onzeker.
+- **Levensteken.** Een entiteit die minstens elke minuut verandert, zoals de tijdstempel van het P1-telegram. Een gat van meer dan 120 s geldt als onderbreking. Staat het levensteken niet in de recorder, dan rekent de integratie niet verder tot het er wel is.
 - **Onbeschikbaar.** Perioden waarin een kritieke entiteit (afname, teruglevering, batterij geladen of ontladen, SoC) `unavailable` of `unknown` was.
 
 Een kwartier dat een onderbreking raakt, is ongeldig, en het kwartier erna ook: het beginpunt van dat volgende kwartier (de stand aan het eind van het vorige kwartier) is dan niet te vertrouwen.

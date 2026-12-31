@@ -108,7 +108,7 @@ De meegeleverde systemd-unit draait het knooppunt als de onbevoegde gebruiker `o
 | Signaal | Normaal | Actie bij afwijking |
 |---|---|---|
 | `last_received_at` | Hooguit enkele minuten na elk kwartier | Meetkastje offline, wifi weg, verkeerd token of pin. Zie [problemen oplossen](#problemen-oplossen). |
-| `chain` | `ok` | `onverklaard-gat`: kort normaal tijdens inhalen; blijvend betekent verloren records. `breuk`: onderzoeken, dit hoort nooit voor te komen. |
+| `chain` | `ok` | `onverklaard-gat`: kort normaal tijdens inhalen; blijvend betekent verloren records. `geweigerd`: een ontbrekend record is definitief geweigerd; de seq en reden staan in `epochs[].rejected_seqs`. `breuk`: onderzoeken, dit hoort nooit voor te komen. |
 | `epochs[].chain_broken` | 0 | Zie hierboven. |
 | `rejected` | 0, of stabiel | Stijgt het, bekijk dan de reden in de tabel `rejected`. |
 | `blocks.onderweg` | Klein, daalt na inhalen | Blijft het groeien, dan lukt het uploaden van meetblokken niet. |

@@ -131,7 +131,7 @@ public sealed class ApiTests : IDisposable
     }
 
     private sealed record Ack(List<(uint, ulong, ulong)> Ranges, List<(uint?, ulong?, string, int)> Handled,
-        List<(uint, ulong, string, int)> Later);
+        List<(uint?, ulong?, string, int)> Later);
 
     private static async Task<Ack> ReadAck(HttpResponseMessage resp)
     {
@@ -155,7 +155,11 @@ public sealed class ApiTests : IDisposable
                         ulong? s = r.PeekState() == CborReaderState.Null ? Nul(r) : r.ReadUInt64();
                         ack.Handled.Add((e, s, r.ReadTextString(), r.ReadInt32()));
                         break;
-                    case 2: ack.Later.Add((r.ReadUInt32(), r.ReadUInt64(), r.ReadTextString(), r.ReadInt32())); break;
+                    case 2:
+                        uint? le = r.PeekState() == CborReaderState.Null ? Nul(r) : r.ReadUInt32();
+                        ulong? ls = r.PeekState() == CborReaderState.Null ? Nul(r) : r.ReadUInt64();
+                        ack.Later.Add((le, ls, r.ReadTextString(), r.ReadInt32()));
+                        break;
                 }
 
                 r.ReadEndArray();
@@ -202,6 +206,65 @@ public sealed class ApiTests : IDisposable
         var ack = await ReadAck(await Client(_token).PostAsync("/v1/records", Batch(Keten(1, start: 10 * 3600))));
         Assert.Equal([(Ep, 1UL, "kwartier-niet-voorbij", 0)], ack.Later);
         Assert.Empty(ack.Ranges);
+    }
+
+    [Fact]
+    public async Task Onbekende_recordversie_komt_in_later_zonder_epoch_en_seq()
+    {
+        // Een nieuwere firmware stuurt versie 1 tussen twee gewone records: het knooppunt bewaart het niet en weigert
+        // het niet definitief, zodat het meetkastje het vasthoudt tot het knooppunt is bijgewerkt.
+        var k = Keten(2);
+        var v1 = (Obp.Core.Cbor.CMap)RecordCodec.ToNode(RecordDecoder.Decode(Keten(3)[2]).Record!);
+        var nieuw = Obp.Core.Cbor.CborTree.Write(new Obp.Core.Cbor.CMap(v1.Entries
+            .Select(e => ((Obp.Core.Cbor.CUInt)e.Key).Value == 0 ? new(e.Key, new Obp.Core.Cbor.CUInt(1)) : e).ToList()));
+        var ack = await ReadAck(await Client(_token).PostAsync("/v1/records", Batch([k[0], nieuw, k[1]])));
+
+        Assert.Equal([(Ep, 1UL, 2UL)], ack.Ranges);
+        Assert.Empty(ack.Handled);
+        Assert.Equal([(null, null, "versie-onbekend", 1)], ack.Later);
+        Assert.Equal(0, _factory.Services.GetRequiredService<RecordStore>().RejectedCount(Dev));
+    }
+
+    [Fact]
+    public async Task Kwartier_meer_dan_een_dag_in_de_toekomst_is_afgehandeld()
+    {
+        var ack = await ReadAck(await Client(_token).PostAsync("/v1/records", Batch(Keten(1, start: 40 * 3600))));
+        Assert.Equal([(Ep, 1UL, "tijd-onmogelijk", 0)], ack.Handled);
+        Assert.Empty(ack.Later);
+    }
+
+    [Fact]
+    public void Token_voor_ongeldig_device_id_wordt_geweigerd()
+    {
+        var tokens = _factory.Services.GetRequiredService<TokenStore>();
+        Assert.Throws<ArgumentException>(() => tokens.Create("obp-0123456789AB"));
+        Assert.Throws<ArgumentException>(() => tokens.Create("meetkastje"));
+        Assert.NotNull(tokens.Create(TokenStore.AdminDevice));
+        Assert.NotNull(tokens.Create("homeassistant", Role.Lezer));
+    }
+
+    [Theory]
+    [InlineData("OBP-0123456789AB", 2)]
+    [InlineData("obp-0123456789ab", 0)]
+    [InlineData("beheer", 0)]
+    public void Cli_token_nieuw_controleert_device_id(string device, int exit)
+    {
+        var err = Console.Error;
+        var output = Console.Out;
+        var sw = new StringWriter();
+        Console.SetError(sw);
+        Console.SetOut(TextWriter.Null);
+        try
+        {
+            Assert.Equal(exit, Obp.Node.Cli.Run(["token", "nieuw", device, $"--Obp:DataDir={_dir}"]));
+        }
+        finally
+        {
+            Console.SetError(err);
+            Console.SetOut(output);
+        }
+
+        if (exit != 0) Assert.Contains("Ongeldig device_id", sw.ToString());
     }
 
     [Fact]

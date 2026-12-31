@@ -69,6 +69,10 @@ Kolommen 3, 4, 5 en 6 hebben één element per geslaagde poll, in dezelfde volgo
 
 Grenzen in de referentiefirmware: maximaal 32 polls per kwartier en 32 micro-omvormers. Het ongecomprimeerde blok mag maximaal 16 KB zijn.
 
+Meldt de Envoy meer dan 32 micro-omvormers, dan neemt de firmware de eerste 32 uit het antwoord op en logt ze een waarschuwing; de `status` in de console toont dan `(afgekapt)`. Tot en met firmware 0.1.3 viel in dat geval kolom 7 helemaal leeg. Het blok zelf heeft (nog) geen veld dat het afkappen aangeeft.
+
+Lukt het niet om het blok te maken of op te slaan (geen geheugen, compressie of flash mislukt), dan komt het kwartierrecord er toch, met een **lege** `blokken`-map (sleutel 13). Er is dan voor dat kwartier geen blok en ook geen verloren-melding: het record verwijst nergens naar. Tot en met firmware 0.1.3 ging in dat geval het hele kwartier verloren.
+
 ## Hash
 
 \[
@@ -110,9 +114,13 @@ De [lees-API](../knooppunt/lees-api.md) toont per kwartier en per bron de blokst
 
 De blokkenring (`obp_blk`, ongeveer 8,9 MB) is kleiner in tijd dan de recordring. Bij ruimtegebrek gaan eerst de oudste blokken weg. Moet de ring een blok wissen dat nog niet is geüpload, dan:
 
-1. onthoudt de firmware de hash (maximaal 64 tegelijk);
-2. meldt ze die hashes, na de records en de openstaande blokken, met `POST /v1/blocks/lost`: een CBOR-array van bytestrings van elk 32 bytes;
+1. onthoudt de firmware de hash in het RAM (maximaal 256; wat daarna nog verloren gaat, telt ze en logt ze als alarm, maar kan ze niet meer melden);
+2. meldt ze die hashes met `POST /v1/blocks/lost` (een CBOR-array van bytestrings van elk 32 bytes, maximaal 64 per verzoek; de rest volgt in de volgende ronde), maar **pas als alle records bevestigd zijn**: het knooppunt kent een hash alleen uit een opgeslagen record;
 3. registreert het knooppunt ze als `verloren`, maar alleen voor hashes waarnaar een record van dit apparaat verwijst.
+
+Ook een blok dat de firmware opgeeft (na herhaald `404`, of bij `413` of `422`, zie [Transport](transport.md#put-v1blockssha256hex)) en een blok dat onleesbaar of onvolledig uit de ring komt, meldt ze als verloren. Een blok waarvan het record niet geschreven kon worden (een "wees"), uploadt ze niet en meldt ze niet: geen record verwijst ernaar.
+
+De lijst staat alleen in het RAM. Na een herstart zijn nog niet gemelde hashes weg; die blokken blijven op het knooppunt `onderweg`.
 
 Een verloren blok maakt het record niet ongeldig, maar de controle tegen ruwe data (V9) is dan niet mogelijk. Het ontwerp gaat ervan uit dat een leverancier dat meeweegt.
 

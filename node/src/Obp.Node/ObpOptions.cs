@@ -18,6 +18,13 @@ public static class Cli
         var opt = ObpOptions.From(cfg);
         if (args is ["token", "nieuw", var device, ..])
         {
+            if (device != TokenStore.AdminDevice && !Obp.Core.Records.RecordCodec.IsValidDeviceId(device))
+            {
+                Console.Error.WriteLine($"Ongeldig device_id '{device}': verwacht 'obp-' plus 12 hex-tekens in kleine letters " +
+                                        "(het wifi-MAC-adres van het meetkastje), bijvoorbeeld obp-0123456789ab, of 'beheer'.");
+                return 2;
+            }
+
             var token = new TokenStore(opt.DataDir).Create(device);
             Console.WriteLine($"Token voor {device} (wordt maar één keer getoond):");
             Console.WriteLine(token);

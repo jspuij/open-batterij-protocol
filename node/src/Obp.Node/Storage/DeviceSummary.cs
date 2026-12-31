@@ -13,7 +13,9 @@ public sealed record EpochSummary(
     int ChainOpen,
     int ChainBroken,
     int GapExplained,
-    int GapRecords);
+    int GapRecords,
+    int ChainRejected,
+    IReadOnlyList<RejectedSeqDto> RejectedSeqs);
 
 public sealed record BlockCounts(int Aanwezig, int Onderweg, int Verloren);
 
@@ -36,7 +38,13 @@ public sealed record DevicesResponse(string StoreId, IReadOnlyList<DeviceSummary
 
 public static class DeviceSummaries
 {
-    /// <summary>Overzicht per apparaat. Ketenstatus: <c>breuk</c> gaat voor <c>onverklaard-gat</c>, anders <c>ok</c>.</summary>
+    /// <summary>Kanalenlijst: vereniging over de kwartieren van de laatste zoveel tijd vóór het nieuwste kwartier.</summary>
+    public static readonly TimeSpan ChannelWindow = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// Overzicht per apparaat. Ketenstatus: <c>breuk</c> gaat voor <c>onverklaard-gat</c>, dat gaat voor
+    /// <c>geweigerd</c>, anders <c>ok</c>.
+    /// </summary>
     public static DevicesResponse All(this RecordStore store)
     {
         using var c = store.OpenRead();
@@ -69,8 +77,9 @@ public static class DeviceSummaries
             foreach (var e in epochs)
             {
                 var ranges = store.Ranges(dev, [e.Epoch]).Select(r => new RangeDto(r.From, r.To)).ToList();
-                var (open, broken, explained) = store.ChainProblems(c, dev, e.Epoch);
-                epochSummaries.Add(new EpochSummary(e.Epoch, e.LastSeq, e.LastPs, ranges, open, broken, explained, e.Gaps));
+                var p = store.ChainProblems(c, dev, e.Epoch);
+                epochSummaries.Add(new EpochSummary(e.Epoch, e.LastSeq, e.LastPs, ranges, p.Open, p.Broken, p.Explained, e.Gaps,
+                    p.Rejected.Count, p.Rejected));
             }
 
             int Count(string sql)
@@ -104,15 +113,41 @@ public static class DeviceSummaries
                 if (rd.Read()) (lastRx, lastReceived) = (rd.GetInt64(0), rd.GetInt64(1));
             }
 
+            // Firmware en kanalen: kwartieren in de toekomst (voorbij de klokmarge) tellen niet mee, zodat één record met
+            // een verkeerde tijd ze niet vastzet. Kanalen zijn de vereniging over ChannelWindow vóór het nieuwste kwartier,
+            // zodat een kanaal dat in één kwartier ontbreekt niet verdwijnt.
+            var maxPs = (store.UtcNow + RecordStore.ClockSkew).ToUnixTimeSeconds() - 900;
             ObpRecord? newest = null;
-            using (var q = Cmd(c, "SELECT bytes FROM records WHERE device_id = $d AND kind = 'q' ORDER BY period_start DESC, received_at DESC LIMIT 1", dev))
+            long newestPs = 0;
+            using (var q = Cmd(c, """
+                       SELECT bytes, period_start FROM records WHERE device_id = $d AND kind = 'q' AND period_start <= $m
+                       ORDER BY period_start DESC, received_at DESC LIMIT 1
+                       """, dev))
             {
-                if (q.ExecuteScalar() is byte[] b) newest = RecordDecoder.Decode(b).Record;
+                q.Parameters.AddWithValue("$m", maxPs);
+                using var rd = q.ExecuteReader();
+                if (rd.Read()) (newest, newestPs) = (RecordDecoder.Decode((byte[])rd[0]).Record, rd.GetInt64(1));
+            }
+
+            var channels = new SortedSet<string>(StringComparer.Ordinal);
+            if (newest is not null)
+            {
+                using var q = Cmd(c, """
+                    SELECT bytes FROM records WHERE device_id = $d AND kind = 'q' AND period_start <= $m AND period_start > $v
+                    """, dev);
+                q.Parameters.AddWithValue("$m", maxPs);
+                q.Parameters.AddWithValue("$v", newestPs - (long)ChannelWindow.TotalSeconds);
+                using var rd = q.ExecuteReader();
+                while (rd.Read())
+                {
+                    foreach (var ch in RecordDecoder.Decode((byte[])rd[0]).Record?.Channels?.Keys ?? []) channels.Add(ch);
+                }
             }
 
             var current = epochSummaries.Count > 0 ? epochSummaries[^1] : null;
             var chain = epochSummaries.Any(e => e.ChainBroken > 0) ? "breuk"
                 : epochSummaries.Any(e => e.ChainOpen > 0) ? "onverklaard-gat"
+                : epochSummaries.Any(e => e.ChainRejected > 0) ? "geweigerd"
                 : "ok";
             result.Add(new DeviceSummary(
                 dev,
@@ -124,7 +159,7 @@ public static class DeviceSummaries
                 chain,
                 epochSummaries.Sum(e => e.GapRecords),
                 newest?.Firmware,
-                newest?.Channels?.Keys.Order(StringComparer.Ordinal).ToList() ?? [],
+                channels.ToList(),
                 Count("SELECT COUNT(*) FROM rejected WHERE device_id = $d"),
                 blocks,
                 epochSummaries));

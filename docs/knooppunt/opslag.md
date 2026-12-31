@@ -66,7 +66,7 @@ CREATE TABLE rejected (
     device_id   TEXT    NOT NULL,   -- naam bij het token waarmee werd aangeleverd
     epoch       INTEGER,            -- NULL als het record niet te decoderen was
     seq         INTEGER,
-    reason      TEXT    NOT NULL,   -- schema, niet-canoniek, ander-apparaat, seq-conflict, tijd-niet-oplopend
+    reason      TEXT    NOT NULL,   -- schema, niet-canoniek, ander-apparaat, seq-conflict, tijd-niet-oplopend, tijd-onmogelijk
     detail      TEXT,
     hash        BLOB    NOT NULL,
     bytes       BLOB    NOT NULL,
@@ -107,7 +107,7 @@ CREATE TABLE meta (
 ) WITHOUT ROWID;
 ```
 
-Een geweigerd record wordt per apparaat en hash maar één keer bewaard; nog eens aanbieden voegt geen rij toe.
+Een geweigerd record wordt per apparaat en hash maar één keer bewaard; nog eens aanbieden voegt geen rij toe. Tijdelijke weigeringen (`kwartier-niet-voorbij`, `versie-onbekend`) worden niet bewaard: het meetkastje biedt die records later opnieuw aan.
 
 ### Indexen
 
@@ -117,6 +117,7 @@ Een geweigerd record wordt per apparaat en hash maar één keer bewaard; nog een
 | `records_time` | `records(device_id, period_start) WHERE kind = 'q'` | Tijdvensters in de lees-API |
 | `arrivals_dev` | `arrivals(device_id, rx_id)` | Cursor `after_rx` |
 | `rejected_dev` | `rejected(device_id, hash)` | Dubbele weigeringen herkennen |
+| `rejected_seq` | `rejected(device_id, epoch, seq)` | Ketenstatus `geweigerd` |
 | `block_refs_hash` | `block_refs(block_hash, device_id)` | Blokstatus en uploadcontrole |
 
 ## Afgeleide toestand
@@ -125,7 +126,7 @@ Geen enkele tabel wordt bijgewerkt. Alles wat verandert, wordt bij het opvragen 
 
 | Toestand | Hoe berekend |
 |---|---|
-| Ketenstatus | Self-join van `records` op `(device_id, epoch, seq − 1)`: ontbreekt de voorganger, dan is het record *open*, tenzij een `seq`-gat in `records` die seq dekt (*verklaard*); heeft de voorganger een andere hash dan `prev_hash`, dan is het een *breuk*. |
+| Ketenstatus | Self-join van `records` op `(device_id, epoch, seq − 1)`: ontbreekt de voorganger, dan is het record *open*, tenzij een `seq`-gat in `records` die seq dekt (*verklaard*) of de voorganger in `rejected` staat (*geweigerd*, behalve bij `ander-apparaat`); heeft de voorganger een andere hash dan `prev_hash`, dan is het een *breuk*. |
 | Bereiken | "Gaps and islands" over de seq's per epoch (`seq − ROW_NUMBER()`). |
 | Blokstatus | `aanwezig` als de hash in `blocks` staat, anders `verloren` als hij in `block_lost` staat, anders `onderweg` als een record ernaar verwijst. Een blok dat na een verliesmelding toch binnenkomt, is gewoon `aanwezig`. |
 | Kwartier-items in de lees-API | Per verzoek gedecodeerd uit `bytes`. |
@@ -254,7 +255,7 @@ runuser -u obp -- sqlite3 /var/lib/obp/obp.db "PRAGMA integrity_check;"
 
 ### Ketenstatus
 
-Het knooppunt rekent de keten bij elk verzoek door. `GET /v1/devices` toont per epoch `chain_open`, `chain_broken` en `gap_explained` (zie [Lees-API](lees-api.md#get-v1devices)). `chain_broken` hoort altijd 0 te zijn.
+Het knooppunt rekent de keten bij elk verzoek door. `GET /v1/devices` toont per epoch `chain_open`, `chain_broken`, `gap_explained` en `chain_rejected` (zie [Lees-API](lees-api.md#get-v1devices)). `chain_broken` hoort altijd 0 te zijn.
 
 ### Hashes van records en blokken
 

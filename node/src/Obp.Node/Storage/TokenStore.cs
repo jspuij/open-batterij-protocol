@@ -49,9 +49,20 @@ public sealed class TokenStore
         return c;
     }
 
-    /// <summary>Maakt een nieuw token en geeft het (eenmalig) terug.</summary>
+    /// <summary>
+    /// Maakt een nieuw token en geeft het (eenmalig) terug. Een apparaattoken moet een geldig device_id hebben
+    /// (<c>obp-</c> plus 12 hex-tekens in kleine letters); anders weigert het knooppunt elk record als <c>ander-apparaat</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">Ongeldig device_id bij een apparaattoken.</exception>
     public string Create(string name, Role role)
     {
+        if (role == Role.Device && !Obp.Core.Records.RecordCodec.IsValidDeviceId(name))
+        {
+            throw new ArgumentException(
+                $"'{name}' is geen geldig device_id: verwacht 'obp-' plus 12 hex-tekens in kleine letters, bijvoorbeeld obp-0123456789ab",
+                nameof(name));
+        }
+
         var token = Base64Url(RandomNumberGenerator.GetBytes(32));
         using var c = Open();
         using var cmd = c.CreateCommand();

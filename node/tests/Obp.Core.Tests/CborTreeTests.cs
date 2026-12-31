@@ -54,4 +54,17 @@ public class CborTreeTests
         var ex = Assert.Throws<CborRejectException>(() => CborTree.Read(Hex("00 00")));
         Assert.Equal(RejectReason.NietCanoniek, ex.Reason);
     }
+
+    [Fact]
+    public void Nesting_maximaal_16_niveaus()
+    {
+        // 15 geneste arrays rond een getal: 16 niveaus, toegestaan.
+        var zestien = Hex(string.Concat(Enumerable.Repeat("81", 15)) + "00");
+        Assert.Equal(zestien, CborTree.Write(CborTree.Read(zestien)));
+
+        // 16 geneste arrays rond een getal: 17 niveaus, te diep.
+        var zeventien = Hex(string.Concat(Enumerable.Repeat("81", 16)) + "00");
+        var ex = Assert.Throws<CborRejectException>(() => CborTree.Read(zeventien));
+        Assert.Equal(RejectReason.Schema, ex.Reason);
+    }
 }

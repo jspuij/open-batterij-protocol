@@ -125,7 +125,7 @@ AC-nominaal is instelbaar (`ac_nominaal_w`, standaard 3 800 W, dus 950 Wh per kw
 
 ### DC-panelen
 
-Is er een `pv_dc`-teller ingesteld, dan telt de implementatie het kwartierverschil daarvan op bij de AC-grens (negatieve verschillen als 0). Ontbreekt dat verschil, dan telt ze de nominale AC-grens erbij. Zonder `pv_dc`-teller is \(\mathrm{pv\_dc} = 0\). De `pv_dc`-term geldt ook 's nachts; een correct register meldt dan 0.
+Is er een `pv_dc`-teller ingesteld, dan telt de implementatie het kwartierverschil daarvan op bij de AC-grens (negatieve verschillen als 0). Ontbreekt dat verschil, dan is het kwartier ongeldig (`pv_dc` is kritiek); een vaste vervangwaarde zou te laag kunnen zijn. Zonder `pv_dc`-teller is \(\mathrm{pv\_dc} = 0\). De `pv_dc`-term geldt ook 's nachts; een correct register meldt dan 0.
 
 ## Definitief en voorlopig
 

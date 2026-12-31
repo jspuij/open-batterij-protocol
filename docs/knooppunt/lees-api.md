@@ -78,18 +78,20 @@ Antwoord (`200`, `application/cbor`): een map met drie sleutels.
 |---|---|---|
 | `0` | Bereiken: aaneengesloten opgeslagen `seq`'s, voor elke epoch die in de batch voorkwam (over alles wat het knooppunt van die epoch heeft, niet alleen deze batch). | `[epoch, seq_van, seq_tot]` (inclusief) |
 | `1` | Definitief afgehandeld (geweigerd en bewaard in `rejected`); het meetkastje mag deze plekken vrijgeven. | `[epoch\|null, seq\|null, reden, index]` |
-| `2` | Later opnieuw aanbieden. | `[epoch, seq, reden, index]` |
+| `2` | Later opnieuw aanbieden; het knooppunt bewaart niets. | `[epoch\|null, seq\|null, reden, index]` |
 
 `index` is de positie in de verzonden array (vanaf 0).
 
 | Reden | Lijst | Betekenis |
 |---|---|---|
 | `schema` | 1 | Record voldoet niet aan het schema (epoch en seq zijn dan `null`). |
-| `niet-canoniek` | 1 | Geen canonieke CBOR (epoch en seq `null`). |
+| `niet-canoniek` | 1 | Geen canonieke CBOR of ongeldige UTF-8 in een tekst (epoch en seq `null`). |
 | `ander-apparaat` | 1 | `device_id` in het record hoort niet bij het token. |
 | `seq-conflict` | 1 | Deze `epoch`+`seq` bestaat al met andere bytes. |
 | `tijd-niet-oplopend` | 1 | `period_start` loopt niet strikt op binnen de epoch. |
-| `kwartier-niet-voorbij` | 2 | Het kwartier eindigt meer dan 2 minuten na de klok van het knooppunt. |
+| `tijd-onmogelijk` | 1 | Het kwartier eindigt meer dan 24 uur na de klok van het knooppunt (bijvoorbeeld na een kloksprong in het meetkastje). |
+| `kwartier-niet-voorbij` | 2 | Het kwartier eindigt meer dan 2 minuten (maar hooguit 24 uur) na de klok van het knooppunt. |
+| `versie-onbekend` | 2 | Recordversie (sleutel 0) die dit knooppunt niet kent; epoch en seq zijn `null`. Werk het knooppunt bij; het meetkastje houdt het record vast. |
 
 Hetzelfde record (zelfde bytes) nog eens sturen is onschuldig: het telt als opgeslagen en verschijnt in de bereiken.
 
@@ -148,7 +150,9 @@ curl -sk --pinnedpubkey "$PIN" -H "Authorization: Bearer $TOKEN" "$NODE/v1/devic
           "chain_open": 0,
           "chain_broken": 0,
           "gap_explained": 1,
-          "gap_records": 2
+          "gap_records": 2,
+          "chain_rejected": 0,
+          "rejected_seqs": []
         },
         {
           "epoch": 9,
@@ -158,7 +162,9 @@ curl -sk --pinnedpubkey "$PIN" -H "Authorization: Bearer $TOKEN" "$NODE/v1/devic
           "chain_open": 0,
           "chain_broken": 0,
           "gap_explained": 0,
-          "gap_records": 0
+          "gap_records": 0,
+          "chain_rejected": 0,
+          "rejected_seqs": []
         }
       ]
     }
@@ -183,10 +189,10 @@ curl -sk --pinnedpubkey "$PIN" -H "Authorization: Bearer $TOKEN" "$NODE/v1/devic
 | `last_period_start` | int \| null | Nieuwste `period_start` over alle epochs (s). |
 | `last_received_at` | int | Ontvangsttijd (ms) van het laatst binnengekomen record; `0` als er geen is. |
 | `last_rx_id` | int | `rx_id` van het laatst binnengekomen record; `0` als er geen is. |
-| `chain` | string | `breuk` als een epoch een ketenbreuk heeft, anders `onverklaard-gat` als er een ontbrekende voorganger zonder gat-record is, anders `ok`. |
+| `chain` | string | `breuk` als een epoch een ketenbreuk heeft, anders `onverklaard-gat` als er een ontbrekende voorganger zonder gat-record is, anders `geweigerd` als een ontbrekende voorganger definitief is geweigerd, anders `ok`. Behandel elke waarde behalve `ok` als probleem; er kunnen later waarden bijkomen. |
 | `gap_records` | int | Aantal gat-records over alle epochs. |
-| `firmware` | string \| null | Firmwareversie uit het nieuwste kwartierrecord (op `period_start`). |
-| `channels` | array van string | Kanaalnamen in het nieuwste kwartierrecord, alfabetisch. |
+| `firmware` | string \| null | Firmwareversie uit het nieuwste kwartierrecord (op `period_start`). Kwartieren die volgens de klok van het knooppunt nog niet voorbij zijn (meer dan 2 minuten marge), tellen niet mee. |
+| `channels` | array van string | Alle kanaalnamen in de kwartierrecords van de 7 dagen tot en met het nieuwste kwartier (zelfde regel voor de toekomst), alfabetisch. Een kanaal dat in één kwartier ontbreekt, blijft zo in de lijst. |
 | `rejected` | int | Aantal definitief geweigerde records (tabel `rejected`). |
 | `blocks.aanwezig` | int | Verschillende meetblokken waar dit apparaat naar verwijst en die het knooppunt heeft. |
 | `blocks.onderweg` | int | Verwezen, nog niet ontvangen en niet als verloren gemeld. |
@@ -205,6 +211,8 @@ curl -sk --pinnedpubkey "$PIN" -H "Authorization: Bearer $TOKEN" "$NODE/v1/devic
 | `chain_broken` | int | Records waarvan de voorganger er is, maar met een andere hash dan `prev_hash`. |
 | `gap_explained` | int | Records waarvan de ontbrekende voorganger door een `seq`-gat wordt verklaard. |
 | `gap_records` | int | Gat-records in deze epoch. |
+| `chain_rejected` | int | Records waarvan de ontbrekende voorganger definitief is geweigerd (hij staat in `rejected`, bijvoorbeeld met `tijd-onmogelijk`). |
+| `rejected_seqs` | array van `{seq, reason}` | Per zo'n geweigerde voorganger zijn `seq` en de reden van de weigering. |
 
 Meer over epochs, ketens en gaten staat in [Keten, epochs en gaten](../protocol/keten.md).
 
@@ -295,8 +303,8 @@ Na afronding moet `to > from` en `to − from ≤ 691200` (8 dagen). Voorbeelden
 Het antwoord bevat:
 
 - elk kwartierrecord met `from ≤ period_start < to`;
-- elk gat-record waarvan het tijdvak het venster overlapt (`time_from < to` en `time_to ≥ from`). Gaten zonder bekende tijdgrenzen (een `seq`-gat waarvan een buurkwartier ontbreekt) komen niet mee in deze vorm, wel in de cursorvorm;
-- gesorteerd op tijd (`period_start` of `time_from`), dan op `epoch`, dan op `seq`;
+- elk gat-record waarvan het tijdvak het venster overlapt (`time_from < to` en `time_to ≥ from`). Bij een `seq`-gat waarvan een buurkwartier ontbreekt, is die grens `null` en loopt het gat aan die kant open door: zonder `time_to` overlapt het elk venster dat eindigt na `time_from`, zonder `time_from` elk venster dat begint vóór of op `time_to`, en zonder beide elk venster;
+- gesorteerd op tijd (`period_start` of `time_from`; een gat zonder `time_from` vooraan), dan op `epoch`, dan op `seq`;
 - `more` is altijd `false`; `next_rx` is de hoogste `rx_id` in het antwoord (`0` als het leeg is).
 
 ```sh
@@ -371,7 +379,7 @@ Per kanaal:
 | `gap_kind` | `"tijd"` \| `"seq"` | `tijd`: er zijn kwartieren niet gemeten. `seq`: er zijn records verloren gegaan (bijvoorbeeld een volle ring). |
 | `gap_epoch` | int \| null | Bij `seq`: de epoch waarin de seq's ontbreken. Bij `tijd`: `null`. |
 | `seq_from`, `seq_to` | int \| null | Bij `seq`: de ontbrekende seq's (inclusief). Bij `tijd`: `null`. |
-| `time_from`, `time_to` | int \| null (s) | Het tijdvak van het gat, **beide inclusief** (dus `time_to` eindigt meestal op `…899` of `…999`). Bij `tijd` komen ze uit het record. Bij `seq` leidt het knooppunt ze af: `time_from` = `period_start` van het kwartier vóór het gat + 900, `time_to` = `period_start` van het kwartier erna − 1; `null` als die buur ontbreekt. |
+| `time_from`, `time_to` | int \| null (s) | Het tijdvak van het gat, **beide inclusief** (dus `time_to` eindigt meestal op `…899` of `…999`). Bij `tijd` komen ze uit het record. Bij `seq` leidt het knooppunt ze af: `time_from` = `period_start` van het kwartier vóór het gat + 900, `time_to` = `period_start` van het kwartier erna − 1; `null` als die buur ontbreekt (het gat loopt dan aan die kant open door). |
 | `reason` | string \| null | `ring-vol`, `herstart`, `geen-tijd` of `stroomuitval`. |
 
 Voorbeeld van een `seq`-gat:
@@ -397,7 +405,7 @@ Voorbeeld van een `seq`-gat:
 | 400 | `"venster is langer dan 8 dagen"` | Na afronding is het venster langer dan 691200 s. |
 | 401 | (leeg) | Geen of onbekend token. |
 | 403 | (leeg) | Apparaattoken. |
-| 404 | (leeg) | Het knooppunt heeft geen opgeslagen records van dit apparaat. Een apparaat met alleen weigeringen staat wel in `/v1/devices`, maar geeft hier 404. |
+| 404 | (leeg) | Het knooppunt kent dit apparaat niet: geen records en geen weigeringen. Een apparaat met alleen weigeringen (zoals in `/v1/devices`) geeft `200` met een lege `items`. |
 
 ---
 

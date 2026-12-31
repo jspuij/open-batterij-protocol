@@ -27,18 +27,20 @@ De console onthoudt maar één regel geschiedenis, en alleen in RAM. Zo blijven 
 
 ## Instellingen
 
-Alle instellingen staan als tekst in NVS-namespace `obp`. Met `set` kun je alleen de onderstaande sleutels zetten.
+Alle instellingen staan als tekst in NVS-namespace `obp`. Met `set` kun je alleen de onderstaande sleutels zetten. `set` weigert een waarde die langer is dan het maximum; zo past elke opgeslagen waarde in de buffer die de firmware ervoor heeft.
 
-| Sleutel | Inhoud | Controle bij `set` | Actief |
-|---|---|---|---|
-| `wifi_ssid` | naam van het wifi-netwerk | — | na `reboot` |
-| `wifi_pass` | wifi-wachtwoord (WPA2); leeg laten voor een open netwerk | — | na `reboot` |
-| `node_url` | basisadres van het knooppunt, bijvoorbeeld `https://obp.example.net:8443` | moet met `https://` beginnen | volgende uplink-ronde |
-| `node_token` | apparaattoken van het knooppunt (`obp-token <apparaat-ID>`) | — | volgende uplink-ronde |
-| `node_pin1` | SPKI-pin van het knooppunt (uitvoer van `obp-pin`) | 44 tekens base64, 32 bytes | volgende uplink-ronde |
-| `node_pin2` | tweede pin, voor een certificaatwissel (optioneel) | idem | volgende uplink-ronde |
-| `envoy_host` | adres of hostnaam van de Envoy in het lokale netwerk, zonder `https://` | wist ook `envoy_pin` | volgende poll |
-| `envoy_token` | Enphase-token (JWT) voor de lokale API | moet een JWT met `exp` zijn en niet verlopen | volgende poll |
+| Sleutel | Inhoud | Controle bij `set` | Max. tekens | Actief |
+|---|---|---|---|---|
+| `wifi_ssid` | naam van het wifi-netwerk | — | 32 | na `reboot` |
+| `wifi_pass` | wifi-wachtwoord (WPA2); leeg laten voor een open netwerk | 8 tot 63 tekens, of precies 64 hex-tekens (PSK) | 64 | na `reboot` |
+| `node_url` | basisadres van het knooppunt, bijvoorbeeld `https://obp.example.net:8443` | moet met `https://` beginnen | 127 | volgende uplink-ronde |
+| `node_token` | apparaattoken van het knooppunt (`obp-token <apparaat-ID>`) | — | 128 | volgende uplink-ronde |
+| `node_pin1` | SPKI-pin van het knooppunt (uitvoer van `obp-pin`) | 44 tekens base64, 32 bytes | 44 | volgende uplink-ronde |
+| `node_pin2` | tweede pin, voor een certificaatwissel (optioneel) | idem | 44 | volgende uplink-ronde |
+| `envoy_host` | adres of hostnaam van de Envoy in het lokale netwerk, zonder `https://` | wist ook `envoy_pin` | 63 | volgende poll |
+| `envoy_token` | Enphase-token (JWT) voor de lokale API | moet een JWT met `exp` zijn en niet verlopen | 2000 | volgende poll |
+
+Kan de firmware een opgeslagen `wifi_pass` niet lezen (bijvoorbeeld een te lange waarde uit firmware 0.1.3 of ouder), dan maakt ze **geen** verbinding en logt ze een fout; ze valt nooit terug op een leeg wachtwoord. `show` toont zo'n waarde als `ONLEESBAAR`. Zet hem dan opnieuw met `set`.
 
 Daarnaast schrijft de firmware zelf:
 
@@ -68,7 +70,7 @@ Het knooppunt maakt het apparaattoken en toont de pin; zie [Configuratie en toke
 
 ```text
 obp> show
-apparaat obp-0123456789ab, obp-fw 0.1.3
+apparaat obp-0123456789ab, obp-fw 0.1.4
   wifi_ssid    MijnNetwerk
   wifi_pass    geheim, 16 tekens, sha256 1a2b3c4d…
   node_url     https://obp.example.net:8443
@@ -122,9 +124,10 @@ uplink: records: 1 opgeslagen, 0 afgehandeld, 0 later; watermark 4730
 |---|---|
 | `epoch`, `laatste seq`, `laatste kwartier` | de huidige `stream_epoch`, de seq van het laatste record en het begin (Unix-tijd) van het laatste kwartierrecord |
 | `records` | schrijfteller van de nieuwste entry in de recordring en het bevestigde watermark; gelijk betekent: alles is afgeleverd |
-| `blokken` | idem voor de blokring, plus het aantal verloren blokken dat nog gemeld moet worden |
+| `blokken` | idem voor de blokring, plus het aantal verloren blokken dat nog gemeld moet worden (en, als de lijst vol was, hoeveel er niet meer gemeld kunnen worden). Verloren blokken worden pas gemeld als alle records bevestigd zijn. |
+| `LET OP: …` | alleen bij problemen: het nieuwste record was bij het opstarten onleesbaar (er is een nieuwe epoch gekozen), of er staan records in de ring die deze firmware niet kan lezen. Er wordt niets gewist. |
 | `wifi`, `tijd` | verbinding en of SNTP gelukt is; zonder geldige tijd wordt er niet gemeten |
-| `meten` | resultaat van de laatste Envoy-poll, of de fout (bijvoorbeeld `envoy 401 (token verlopen)`, `envoy niet ingesteld`) |
+| `meten` | resultaat van de laatste Envoy-poll, of de fout (bijvoorbeeld `envoy 401 (token verlopen)`, `envoy niet ingesteld`). `(afgekapt)` achter het aantal omvormers: de Envoy meldt er meer dan er in het meetblok passen (32). |
 | `uplink` | resultaat van de laatste uplink-ronde, of de fout (bijvoorbeeld `POST /v1/records: -1` bij een netwerk- of pinfout) |
 
 Een HTTP-status `-1` betekent dat er geen antwoord kwam: geen verbinding, time-out of een TLS-fout zoals een pin die niet past.

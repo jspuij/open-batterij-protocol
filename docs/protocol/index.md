@@ -45,7 +45,7 @@ Zie ook de [woordenlijst](../woordenlijst.md).
 
 ## Versiebeheer
 
-- Sleutel 0 van elk record is de versie. Het knooppunt accepteert alleen versie `0`; een ander getal geeft de weigering `schema`.
+- Sleutel 0 van elk record is de versie. Het knooppunt accepteert alleen versie `0`. Een andere versie weigert het **tijdelijk** met `versie-onbekend`: het meetkastje houdt het record vast tot het knooppunt is bijgewerkt, zodat nieuwere firmware tegen een ouder knooppunt geen data verliest. Een versie die geen uint is, geeft `schema`.
 - Het meetblok heeft eveneens een versieveld (sleutel 0, waarde `0`).
 - Sleutels 15–19 zijn **gereserveerd** voor mijlpaal 2 (P1 en omvormer). Het knooppunt kent ze al, controleert hun type en bewaart ze ongewijzigd. Andere onbekende sleutels worden geweigerd. Een uitbreiding met nieuwe sleutels vereist dus een nieuwe knooppuntversie; een wijziging van bestaande betekenis vereist een nieuwe recordversie.
 

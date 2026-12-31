@@ -43,6 +43,7 @@ internal static class Schema
             received_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS rejected_dev ON rejected(device_id, hash);
+        CREATE INDEX IF NOT EXISTS rejected_seq ON rejected(device_id, epoch, seq);
 
         CREATE TABLE IF NOT EXISTS blocks (
             hash        BLOB    PRIMARY KEY,

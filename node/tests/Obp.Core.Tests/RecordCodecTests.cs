@@ -162,8 +162,59 @@ public class RecordCodecTests
     }
 
     [Fact]
-    public void Versie_1_is_schema() =>
-        Assert.Equal("schema", Weigering(Met(Node(Kwartier()), 0, new CUInt(1))));
+    public void Versie_1_is_tijdelijk_versie_onbekend()
+    {
+        var r = RecordDecoder.Decode(CborTree.Write(Met(Node(Kwartier()), 0, new CUInt(1))));
+        Assert.Equal("versie-onbekend", r.WireReason);
+        Assert.True(r.Temporary);
+    }
+
+    [Fact]
+    public void Nieuwere_versie_met_onbekende_sleutels_en_typen_is_versie_onbekend()
+    {
+        // Versie 2 met een sleutel die v0 niet kent en een float (in v0 verboden): nog steeds tijdelijk.
+        var bytes = Convert.FromHexString("A3" + "0002" + "1863F93C00" + "18FF00");
+        var r = RecordDecoder.Decode(bytes);
+        Assert.Equal("versie-onbekend", r.WireReason);
+        Assert.True(r.Temporary);
+    }
+
+    [Fact]
+    public void Versie_als_tekst_is_schema()
+    {
+        var r = RecordDecoder.Decode(CborTree.Write(Met(Node(Kwartier()), 0, new CText("1"))));
+        Assert.Equal("schema", r.WireReason);
+        Assert.False(r.Temporary);
+    }
+
+    [Fact]
+    public void Versie_0_met_onbekende_sleutel_blijft_definitief()
+    {
+        var r = RecordDecoder.Decode(CborTree.Write(Met(Node(Kwartier()), 99, new CUInt(1))));
+        Assert.Equal("schema", r.WireReason);
+        Assert.False(r.Temporary);
+    }
+
+    [Fact]
+    public void Epoch_0_is_schema() =>
+        Assert.Equal("schema", Weigering(Met(Node(Kwartier()), 3, new CUInt(0))));
+
+    [Fact]
+    public void Gat_epoch_0_is_schema() =>
+        Assert.Equal("schema", Weigering(Met(Node(SeqGat()), 21, new CUInt(0))));
+
+    [Fact]
+    public void Ongeldige_utf8_in_tekst_is_niet_canoniek()
+    {
+        // firmware "obp-fw 0.1.0" (6C …) vervangen door een tekst van 1 byte die geen geldige UTF-8 is.
+        var hex = Convert.ToHexString(RecordCodec.Encode(Kwartier()));
+        var fw = "08" + "6C" + Convert.ToHexString("obp-fw 0.1.0"u8);
+        Assert.Contains(fw, hex);
+        var kapot = Convert.FromHexString(hex.Replace(fw, "08" + "61" + "FF"));
+        var r = RecordDecoder.Decode(kapot);
+        Assert.Equal("niet-canoniek", r.WireReason);
+        Assert.False(r.Temporary);
+    }
 
     [Fact]
     public void Niet_canonieke_bytes_geven_niet_canoniek()
