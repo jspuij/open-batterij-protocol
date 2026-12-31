@@ -2,8 +2,8 @@ using Obp.Node;
 using Obp.Node.Api;
 using Obp.Node.Storage;
 
-// Beheeropdrachten: obp-node token nieuw <device_id> | token lezer <naam> | pin
-if (args.Length >= 1 && args[0] is "token" or "pin")
+// Beheeropdrachten: obp-node token nieuw <device_id> | token lezer <naam> | pin | installatie …
+if (args.Length >= 1 && args[0] is "token" or "pin" or "installatie")
 {
     return Cli.Run(args);
 }

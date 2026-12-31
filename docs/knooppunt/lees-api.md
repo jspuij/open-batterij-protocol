@@ -23,6 +23,13 @@ Deze pagina is de referentie van de HTTP-API van het knooppunt. De aanlever-endp
 | `POST` | `/v1/blocks/lost` | `device` | Melden dat meetblokken niet meer bestaan |
 | `GET` | `/v1/devices` | `lezer`, `beheer` | Overzicht van alle apparaten met ketenstatus |
 | `GET` | `/v1/devices/{id}/quarters` | `lezer`, `beheer` | Kwartieren en gaten van één apparaat |
+| `GET` | `/v1/devices/{id}/records/{epoch}/{seq}` | `lezer`, `beheer` | De exacte bytes van één record (CBOR) |
+| `GET` | `/v1/beschrijvingen/{hash}` | `lezer`, `beheer` | Een apparaatbeschrijving (v1-`d`) |
+| `GET` | `/v1/installaties` | `lezer`, `beheer` | Overzicht van de installaties |
+| `GET` | `/v1/installaties/{id}` | `lezer`, `beheer` | Eén installatie met apparaten en alle versies van beschrijving en registratie |
+| `GET` | `/v1/installaties/{id}/kwartieren` | `lezer`, `beheer` | Gecombineerde kwartieren met correctie |
+| `POST` | `/v1/installaties…` | `beheer` | Installaties beheren, zie [Configuratie](configuratie.md#installaties) |
+| `GET` | `/v1/tijd` | elk token | Tijd van het knooppunt (ms) |
 
 ### Statuscodes in het kort
 
@@ -72,13 +79,17 @@ Deze endpoints zijn alleen voor apparaattokens. Een lezer- of beheertoken krijgt
 
 Body: een CBOR-array van bytestrings; elke bytestring is één gecodeerd record. Maximaal 64 records en 256 KiB.
 
-Antwoord (`200`, `application/cbor`): een map met drie sleutels.
+Antwoord (`200`, `application/cbor`): een map met vijf sleutels.
 
 | Sleutel | Inhoud | Element |
 |---|---|---|
 | `0` | Bereiken: aaneengesloten opgeslagen `seq`'s, voor elke epoch die in de batch voorkwam (over alles wat het knooppunt van die epoch heeft, niet alleen deze batch). | `[epoch, seq_van, seq_tot]` (inclusief) |
 | `1` | Definitief afgehandeld (geweigerd en bewaard in `rejected`); het meetkastje mag deze plekken vrijgeven. | `[epoch\|null, seq\|null, reden, index]` |
 | `2` | Later opnieuw aanbieden; het knooppunt bewaart niets. | `[epoch\|null, seq\|null, reden, index]` |
+| `3` | Tijd van het knooppunt (ms sinds 1970, UTC), één element. | `tijd_ms` |
+| `4` | Bijzonderheden bij opgeslagen records: `opgeslagen-onbekend`, `opgeslagen-ongeldig`, `beschrijving-onbekend`. | `[epoch, seq, bijzonderheid, index]` |
+
+Sleutels 3 en 4 zijn toegevoegd met v1; elke waarde is een array, zodat de v0-firmware ze overslaat. Zie [Transport](../protocol/transport.md#antwoord).
 
 `index` is de positie in de verzonden array (vanaf 0).
 
@@ -91,7 +102,9 @@ Antwoord (`200`, `application/cbor`): een map met drie sleutels.
 | `tijd-niet-oplopend` | 1 | `period_start` loopt niet strikt op binnen de epoch. |
 | `tijd-onmogelijk` | 1 | Het kwartier eindigt meer dan 24 uur na de klok van het knooppunt (bijvoorbeeld na een kloksprong in het meetkastje). |
 | `kwartier-niet-voorbij` | 2 | Het kwartier eindigt meer dan 2 minuten (maar hooguit 24 uur) na de klok van het knooppunt. |
-| `versie-onbekend` | 2 | Recordversie (sleutel 0) die dit knooppunt niet kent; epoch en seq zijn `null`. Werk het knooppunt bij; het meetkastje houdt het record vast. |
+| `keten-breuk` | 1 | Alleen v1 en hoger: `prev_hash` past niet bij de opgeslagen voorganger, of de opgeslagen opvolger verwijst naar een ander record. |
+| `versie-gemengd` | 1 | De epoch bevat al records van een andere recordversie. |
+| `versie-onbekend` | 2 | Alleen bij een knooppunt van vóór v1. Nu: een hogere versie met een geldige envelop wordt opgeslagen met de bijzonderheid `opgeslagen-onbekend` (sleutel 4). |
 
 Hetzelfde record (zelfde bytes) nog eens sturen is onschuldig: het telt als opgeslagen en verschijnt in de bereiken.
 
@@ -394,6 +407,31 @@ Voorbeeld van een `seq`-gat:
 }
 ```
 
+### Items van v1-records
+
+Een apparaat met v1-firmware levert andere items. Ze hebben een eigen `kind`, zodat een lezer die alleen `q` en `gap` kent ze overslaat. Een v1-gat-record verschijnt als gewoon `gap`-item (zelfde velden, zelfde betekenis).
+
+| `kind` | Wat | Velden naast `epoch`, `seq`, `rx_id`, `received_at` |
+|---|---|---|
+| `q1` | v1-kwartierrecord | `versie` (1), `period_start`, `beschrijving` (hex-hash van de geldende `d`), `beschrijving_bekend` (bool: heeft het knooppunt die `d`?), `kanalen`, `blokken` (bron-id → `aanwezig`/`onderweg`/`verloren`), `serienummers` (bron-id → `[{rol, serie}]` of `null`), `klok` (`tijdbron`, `metingen` `[{klok, tijdstip_ms, afwijking_ms, onzekerheid_ms}]`, `sntp_stappen` `[[tijdstip_ms, stap_ms]]`). |
+| `d` | apparaatbeschrijving | `versie` (1), `hash`. De inhoud staat op [`GET /v1/beschrijvingen/{hash}`](#get-v1beschrijvingenhash). |
+| `ongeldig` | v1-record met een inhoudsfout (opgeslagen-ongeldig) | `soort` (`q`, `gap` of `d`), `period_start` (alleen bij een leesbare kwartiergrens, anders `null`), `reden`. |
+| `onbekend` | record van een onbekende versie of soort | `record_versie`, `soort`, `hash`. |
+
+Per kanaal in `kanalen` (sleutel: het kanaal-id als tekst):
+
+| Veld | Type | Betekenis |
+|---|---|---|
+| `label` | string \| null | Label uit de beschrijving, als die bekend is. |
+| `eind` | int \| null | Laatste waarde in het kwartier (ruwe waarde; schaal volgens de beschrijving). |
+| `status` | string | Open verzameling; alleen `ok` is bruikbaar. |
+| `samples`, `mislukt` | int, int \| null | Geslaagde en mislukte uitlezingen. |
+| `min`, `max` | int \| null | Bij momentwaarden. |
+| `grensmonsters` | array \| null | `[t_ms, waarde]` of `[t_ms, laag, hoog]`. |
+| `aflezingen` | array \| null | `[t_ms, waarde]`. |
+
+In het venster (`from`/`to`) verschijnen `q1`-items en `ongeldig`-items met een `period_start`; `d`- en `onbekend`-items alleen in de cursorvorm. In `GET /v1/devices` komt `firmware` bij een v1-apparaat uit de geldende beschrijving, en `channels` bevat het label van elk kanaal (of het id als er geen label is).
+
 ### Foutmeldingen
 
 | Code | Body (JSON-string) | Oorzaak |
@@ -408,6 +446,150 @@ Voorbeeld van een `seq`-gat:
 | 404 | (leeg) | Het knooppunt kent dit apparaat niet: geen records en geen weigeringen. Een apparaat met alleen weigeringen (zoals in `/v1/devices`) geeft `200` met een lege `items`. |
 
 ---
+
+## `GET /v1/devices/{id}/records/{epoch}/{seq}`
+
+De exacte bytes van één opgeslagen record, van elke versie en soort (ook `onbekend` en `ongeldig`), als `application/cbor`. Daarover is de recordhash berekend; een lezer kan zo de keten en de hashes zelf controleren. Alleen opgeslagen records: een definitief geweigerd record staat niet hier.
+
+| Code | Wanneer |
+|---|---|
+| `200` | Gevonden; de body is het record. |
+| `400` | `epoch` of `seq` is geen geheel getal. |
+| `401` / `403` | Geen of onbekend token / apparaattoken. |
+| `404` | Geen opgeslagen record met dit apparaat, deze epoch en deze `seq`. |
+
+## `GET /v1/beschrijvingen/{hash}`
+
+Een apparaatbeschrijving (v1-`d`) op recordhash (64 hex-tekens). Antwoord in JSON:
+
+```json
+{
+  "hash": "f6165542…5e12a3",
+  "device_id": "esp32:0123456789ab",
+  "epoch": 185270273,
+  "seq": 1,
+  "received_at": 1798797600000,
+  "beschrijving": {
+    "apparaat": { "merk": "obp", "model": "esp32-s3", "hardware": "rev-a", "firmware": "obp-fw 1.0.0" },
+    "bronnen": { "1": { "type": "dsmr5", "serienummers": [], "meter_id": "E0000000000000001", "label": "p1" } },
+    "kanalen": { "1": { "bron": 1, "grootheid": "energie", "richting": "afname", "meetpunt": "net",
+                        "instantie": 0, "eenheid": "Wh", "exponent": 0, "resolutie": 1, "soort": "teller",
+                        "reset": "geen", "interval_ms": 1000, "label": "net_afname" } },
+    "tijdstip_ms": 1798761590000
+  },
+  "cbor": "qgABAWFk…"
+}
+```
+
+- `beschrijving` gebruikt de veldnamen van [Records v1](../protocol/records-v1.md#apparaatbeschrijving-d); ontbrekende optionele velden zijn weggelaten. Vrije velden (sleutel 63) staan onder `leverancier`. Deze weergave is informatief.
+- `cbor` is het volledige `d`-record in base64; de hash gaat over die bytes.
+- `400` bij een hash die geen 64 hex-tekens is, `404` als het knooppunt deze beschrijving niet heeft (ook bij een ongeldige `d`), `401`/`403` zoals hierboven.
+
+## `GET /v1/installaties`
+
+```json
+{
+  "installaties": [
+    { "id": "thuis", "aangemaakt": 1798758000000, "apparaten": ["esp32:0000000000bb", "esp32:0123456789ab"],
+      "beschrijving_versie": 1, "registratie_versie": 1, "begin": 1798761600 }
+  ]
+}
+```
+
+`beschrijving_versie` en `registratie_versie` zijn de hoogste versies (of `null`); `begin` is de vroegste `geldig_vanaf` van een beschrijving (of `null`): vanaf dat kwartier rekent het knooppunt.
+
+## `GET /v1/installaties/{id}`
+
+De installatie met `apparaten` (`device_id`, `aangemaakt`), `beschrijvingen` en `registraties`. Elke versie heeft `versie`, `hash` (hex), `geldig_vanaf`, `aangemaakt`, `impliciet_v0`, `inhoud` (de JSON-weergave van de [beschrijving of registratie](../protocol/installatie.md), informatief), `cbor` (de opgeslagen bytes in base64; de hash gaat daarover) en `verbintenis` (gereserveerd, nu altijd `null`). `impliciete_v0_hash` is de vaste hash van de impliciete v0-beschrijving. `404` als de installatie niet bestaat.
+
+## `GET /v1/installaties/{id}/kwartieren`
+
+Gecombineerde kwartieren van een installatie (ontwerp v1 §7): per kwartier de records van alle apparaten, de rollen volgens de geldende installatiebeschrijving, de klok, de status en de berekening.
+
+| Parameter | Betekenis |
+|---|---|
+| `van` | Begin in seconden; naar beneden afgerond op een kwartier. |
+| `tot` | Einde (exclusief) in seconden; naar boven afgerond op een kwartier. Ten hoogste 8 dagen na `van`. |
+
+Kwartieren vóór de eerste `geldig_vanaf` en kwartieren die nog niet voorbij zijn, staan er niet in.
+
+```json
+{
+  "installatie": "thuis",
+  "van": 1798761600,
+  "tot": 1798763400,
+  "kwartieren": [
+    {
+      "period_start": 1798761600,
+      "status": "definitief",
+      "geldig": true,
+      "reden": null,
+      "details": [],
+      "definitief_op": 1798764000,
+      "rekenwijze": "v1",
+      "beschrijving_versie": 1,
+      "beschrijving_hash": "781dea33…",
+      "registratie_versie": 1,
+      "registratie_hash": "f536b122…",
+      "bibliotheek": "1.0.0",
+      "combinator": "1.0.0",
+      "eta_tabel": "2026-12-31.2",
+      "nacht": true,
+      "wissel": false,
+      "rollen": [
+        { "rol": "accu.0.ontladen", "apparaat": "esp32:0000000000bb", "kanaal": 2, "kanaal_naam": null,
+          "kritiek": true, "status": "ok", "herkomst": { "apparaat": "esp32:0000000000bb", "epoch": 21, "seq": 3 },
+          "begin": { "lo": 1000, "hi": 1001 }, "eind": { "lo": 1000, "hi": 1001 }, "soc_min": null, "reden": null }
+      ],
+      "klok": {
+        "esp32:0000000000bb": { "afwijking_ms": 1500, "onzekerheid_ms": 150, "geldig": true },
+        "esp32:0123456789ab": { "afwijking_ms": 0, "onzekerheid_ms": 0, "geldig": true }
+      },
+      "wacht_op": [],
+      "resultaat": {
+        "correctie": 0, "netlading": 1199, "naar_net": 0, "huisdeel": 1, "overdracht": 0, "pv": 0,
+        "pv_bronnen": ["nacht"], "afname": 1199, "terug": 0, "eps": null, "nl_maand": 1199, "bn_maand": 0,
+        "accus": [ { "g": 1199, "correctie": 0, "c": 1199, "d": 0, "h": 1, "cap": 4900, "deel": 1, "netlading": 1199, "m": 1000 } ]
+      }
+    }
+  ],
+  "totaal": { "correctie": 0, "nacht": 0, "dag": 0, "netlading": 1199, "naar_net": 0,
+              "kwartieren": 1, "geldig": 1, "ongeldig": 0, "voorlopig": 0, "definitief": 1 }
+}
+```
+
+### Velden van een gecombineerd kwartier
+
+| Veld | Betekenis |
+|---|---|
+| `status` | `voorlopig` tot de definitieve termijn voorbij is (plus 5 s marge voor lopende transacties), daarna `definitief`. |
+| `geldig`, `reden` | Ongeldig met de eerste reden, in deze voorrang: `conflict`, `schema`, `config`, `wissel`, `gat`, `ontbreekt`, `klok`, daarna een status van een kritiek kanaal (`auth`, `timeout`, …) of een reden uit de rekenregels (`reset`, `monsters`, `te-groot`, `soc`, …). `intern`: een onverwachte fout in het combineren of rekenen; alleen dat kwartier is ongeldig (met de vervalregel), de volgende rekenen door. |
+| `details` | Alle gevonden problemen als tekst, ook die na de eerste reden; ook vlaggen die het kwartier niet ongeldig maken (bijvoorbeeld een conflict bij een hulpapparaat). Informatief. |
+| `definitief_op` | Unix-seconden waarop het kwartier definitief wordt of werd: einde + de [definitieve termijn](../rekenregels/v1.md#definitieve-termijn) over de kritieke kanalen, en nooit eerder dan `definitief_op` van het vorige kwartier. |
+| `rekenwijze` | `v1` (pot per accu) of `v0` (v0-regels met ε, bij de [impliciete v0-beschrijving](../protocol/installatie.md#impliciete-v0-beschrijving)). |
+| `beschrijving_*`, `registratie_*` | Versie en hash van de documenten waaronder gerekend is. |
+| `bibliotheek`, `combinator`, `eta_tabel` | Versies van de rekenregels, de combinator en de η-tabel. |
+| `nacht` | Nacht volgens de [rekenregels](../rekenregels/v1.md#dag-en-nacht). |
+| `wissel` | Eerste kwartier onder een nieuwe beschrijvings- of registratieversie. |
+| `rollen` | Per rol: kanaal, of de rol kritiek is, de status van het kanaal, `herkomst` (apparaat, epoch en `seq` van het gebruikte record), de stand-intervallen `begin` en `eind` (`lo`/`hi`), bij SoC `soc_min`, en een `reden` als de rol niet bruikbaar is. Bij de impliciete beschrijving staat de v0-naam in `kanaal_naam`. |
+| `klok` | Per apparaat de afwijking en onzekerheid tegenover de meter op de eindgrens (ms). |
+| `wacht_op` | Apparaten waarvan een voorlopig kwartier nog een record verwacht. |
+| `resultaat` | De berekening (ook bij een ongeldig kwartier: dan correctie 0 en de vervalregel op `g`). `null` als er niet gerekend kon worden (geen registratie). Velden zoals in de [uitvoer van de rekenregels](../rekenregels/v1.md#uitvoer); `eps` alleen bij `v0`. |
+
+### Voorlopig en definitief
+
+- Een kwartier gebruikt alleen records die **vóór zijn definitieve termijn** binnen waren (ontvangsttijd van het knooppunt). Zo is de uitkomst reproduceerbaar.
+- Zolang de termijn loopt, rekent het knooppunt het kwartier bij elke vraag opnieuw uit (`voorlopig`). Ontbreekt een record van een kritiek apparaat, dan is het voorlopig ongeldig met `ontbreekt` en staat het apparaat in `wacht_op`; komt het record binnen de termijn, dan wordt het kwartier geldig.
+- Na de termijn wordt het kwartier één keer uitgerekend en **bewaard** (tabel `installatie_kwartieren`, alleen toevoegen) met de toestand van de pot erna. Een definitief kwartier wordt nooit opnieuw uitgerekend, ook niet als er later records binnenkomen of een nieuwe versie van de bibliotheek komt: wat te laat is, wordt wel opgeslagen (en is te lezen via `/v1/devices`), maar telt niet meer.
+- Kwartieren worden op volgorde definitief: de pot van kwartier `q` hangt af van kwartier `q − 1`. Daarom is de termijn van `q` nooit eerder dan die van `q − 1` (een nachtkwartier na een dagkwartier met een Envoy wacht dus ook 70 minuten).
+- De termijn zelf hangt alleen af van records die vóór die termijn binnen waren: een record dat te laat komt, kan hem niet meer verlengen.
+- Een gemeld gat (`gap`-record of een seq-gat dat de seqs van het kwartier omvat) houdt een kwartier niet tegen: het is dan ongeldig met `gat` zonder te wachten.
+
+Statuscodes: `400` bij ontbrekende of ongeldige `van`/`tot` of een venster langer dan 8 dagen (body: JSON-string met de reden), `404` als de installatie niet bestaat, `401`/`403` zoals hierboven.
+
+## `GET /v1/tijd`
+
+De klok van het knooppunt in milliseconden sinds 1970 (UTC). Elk geldig token mag (ook een apparaattoken). JSON `{"tijd_ms": 1798797600000}`; met `Accept: application/cbor` de CBOR-map `{0: 1798797600000}`. Zie [Transport](../protocol/transport.md#get-v1tijd).
 
 ## `rx_id` en paginering
 

@@ -1,0 +1,1215 @@
+{
+  "toelichting": "Twee apparaten (P1 en omvormer); de omvormerklok loopt 1 500 ± 100 ms voor op het knooppunt, de meter 0 ± 50. Kwartier 2 van de omvormer komt niet binnen. Records in ontvangstvolgorde met de ontvangsttijd (Unix-seconden, klok van het knooppunt); 'nu' is het moment van lezen. Elk kwartier is definitief.",
+  "beschrijving": {
+    "geldig_vanaf": 1798761600,
+    "hex": "a9000102723837303030303030303030303030303030310371453030303030303030303030303030303104827265737033323a3030303030303030303062627265737033323a303132333435363738396162057265737033323a30313233343536373839616206a200827265737033323a3031323334353637383961620101827265737033323a303132333435363738396162020781a500000162646302827265737033323a3030303030303030303062620103827265737033323a3030303030303030303062620204827265737033323a303030303030303030306262030881a300000162646302827265737033323a303030303030303030306262040980"
+  },
+  "registratie": {
+    "geldig_vanaf": 1798761600,
+    "hex": "a5000102714530303030303030303030303030303031031943620481a80062646301192710020a03010419138805191388066767726f7761747407637370680581a20062646301190fa0"
+  },
+  "eta_tabel": "2026-12-31.2",
+  "nu": 1798768600,
+  "records": [
+    {
+      "device_id": "esp32:0123456789ab",
+      "ontvangen": 1798758600,
+      "hex": "a90001016164027265737033323a303132333435363738396162030b04010540181ea300636f6270016865737033322d6333036c6f62702d667720312e302e30181fa101a2006564736d7235027145303030303030303030303030303030311820a201a700010167656e6572676965026661666e616d6503636e6574056257680801096674656c6c657202a700010167656e6572676965026d74657275676c65766572696e6703636e6574056257680801096674656c6c6572"
+    },
+    {
+      "device_id": "esp32:0000000000bb",
+      "ontvangen": 1798758600,
+      "hex": "a90001016164027265737033323a303030303030303030306262031504010540181ea300636f6270016865737033322d7333036c6f62702d667720312e302e30181fa101a200726d6f646275733a67726f776174742d7370680181a200686f6d766f726d6572016a414230303030303030311820a401a700010167656e657267696502656c6164656e0367616363752d6463056257680801096674656c6c657202a700010167656e657267696502686f6e746c6164656e0367616363752d6463056257680801096674656c6c657203a600010163736f630367616363752d64630561250801096c6d6f6d656e7477616172646504a700010167656e6572676965026970726f647563746965036570762d6463056257680801096674656c6c6572"
+    },
+    {
+      "device_id": "esp32:0123456789ab",
+      "ontvangen": 1798761660,
+      "hex": "ab0001016171027265737033323a303132333435363738396162030b0402055820ad833e893af965e233ccd85e96e324d716d14f292f32a5e7281581bc83017932061a6b36e8fc0aa201a40019271001626f6b021903840a82821b000001a2ce8bd018192710821b000001a2ce8bd7e819271002a40019138801626f6b021903840a82821b000001a2ce8bd018191388821b000001a2ce8bd7e81913880da018195820ad833e893af965e233ccd85e96e324d716d14f292f32a5e7281581bc83017932181aa2006270310181a400656d65746572011b000001a2ce8bd4000200031832"
+    },
+    {
+      "device_id": "esp32:0000000000bb",
+      "ontvangen": 1798761660,
+      "hex": "ab0001016171027265737033323a30303030303030303030626203150402055820e6d6e17ccffcd0e1557c93ced875761e5c4bd3c82112b64bfe5fd9699e6b7651061a6b36e8fc0aa401a4001907d001626f6b021903840a82821b000001a2ce8bd5f41907d0821b000001a2ce8bddc41907d002a4001903e801626f6b021903840a82821b000001a2ce8bd5f41903e8821b000001a2ce8bddc41903e803a500183c01626f6b02185a04183c05183c04a4001902bc01626f6b021903840a82821b000001a2ce8bd5f41902bc821b000001a2ce8bddc41902bc0da018195820e6d6e17ccffcd0e1557c93ced875761e5c4bd3c82112b64bfe5fd9699e6b7651181aa200636e74700181a400686170706172616174011b000001a2ce8bd9dc021905dc031864"
+    },
+    {
+      "device_id": "esp32:0123456789ab",
+      "ontvangen": 1798762560,
+      "hex": "ab0001016171027265737033323a303132333435363738396162030b0403055820b7477ba5f8512b04fd3e3e870c5613e2522ba0f6d4bce1ebf06882d403335a5a061a6b36ec800aa201a400192bc001626f6b021903840a82821b000001a2ce998bb8192bc0821b000001a2ce999388192bc002a40019138801626f6b021903840a82821b000001a2ce998bb8191388821b000001a2ce9993881913880da018195820ad833e893af965e233ccd85e96e324d716d14f292f32a5e7281581bc83017932181aa2006270310181a400656d65746572011b000001a2ce998fa00200031832"
+    },
+    {
+      "device_id": "esp32:0000000000bb",
+      "ontvangen": 1798762560,
+      "hex": "ab0001016171027265737033323a30303030303030303030626203150403055820afc340eeb86470ed92c61b0eae16762bf3f93940096c3e21a78f53b8af2e5e72061a6b36ec800aa401a400190c8001626f6b021903840a82821b000001a2ce999194190c80821b000001a2ce999964190c8002a4001903e801626f6b021903840a82821b000001a2ce9991941903e8821b000001a2ce9999641903e803a500183c01626f6b02185a04183c05183c04a4001902bc01626f6b021903840a82821b000001a2ce9991941902bc821b000001a2ce9999641902bc0da018195820e6d6e17ccffcd0e1557c93ced875761e5c4bd3c82112b64bfe5fd9699e6b7651181aa200636e74700181a400686170706172616174011b000001a2ce99957c021905dc031864"
+    },
+    {
+      "device_id": "esp32:0123456789ab",
+      "ontvangen": 1798763460,
+      "hex": "ab0001016171027265737033323a303132333435363738396162030b0404055820c7b5ffbd06bcbfc80a4c892afc82cc905410f90a2de342c18ce0a1cd55169401061a6b36f0040aa201a40019307001626f6b021903840a82821b000001a2cea74758193070821b000001a2cea74f2819307002a40019138801626f6b021903840a82821b000001a2cea74758191388821b000001a2cea74f281913880da018195820ad833e893af965e233ccd85e96e324d716d14f292f32a5e7281581bc83017932181aa2006270310181a400656d65746572011b000001a2cea74b400200031832"
+    },
+    {
+      "device_id": "esp32:0000000000bb",
+      "ontvangen": 1798763460,
+      "hex": "ab0001016171027265737033323a30303030303030303030626203150404055820349f98311f473098add9c5ce8d631f615bc477d9881a0d2a9a6932caa782f110061a6b36f0040aa401a40019113001626f6b021903840a82821b000001a2cea74d34191130821b000001a2cea7550419113002a4001903e801626f6b021903840a82821b000001a2cea74d341903e8821b000001a2cea755041903e803a500183c01626f6b02185a04183c05183c04a4001902bc01626f6b021903840a82821b000001a2cea74d341902bc821b000001a2cea755041902bc0da018195820e6d6e17ccffcd0e1557c93ced875761e5c4bd3c82112b64bfe5fd9699e6b7651181aa200636e74700181a400686170706172616174011b000001a2cea7511c021905dc031864"
+    },
+    {
+      "device_id": "esp32:0123456789ab",
+      "ontvangen": 1798764360,
+      "hex": "ab0001016171027265737033323a303132333435363738396162030b040505582032b507a23e09f04c397dcff3ad8aaa2383f8401fa13bdb0a2b6d8b2c3d7252b2061a6b36f3880aa201a40019307001626f6b021903840a82821b000001a2ceb502f8193070821b000001a2ceb50ac819307002a4001914b401626f6b021903840a82821b000001a2ceb502f81914b4821b000001a2ceb50ac81914b40da018195820ad833e893af965e233ccd85e96e324d716d14f292f32a5e7281581bc83017932181aa2006270310181a400656d65746572011b000001a2ceb506e00200031832"
+    },
+    {
+      "device_id": "esp32:0123456789ab",
+      "ontvangen": 1798765260,
+      "hex": "ab0001016171027265737033323a303132333435363738396162030b04060558206e7ed855605cbee2c755b070afc94e3d93c884756db0b8d9fd2575755b2c5c9e061a6b36f70c0aa201a40019307001626f6b021903840a82821b000001a2cec2be98193070821b000001a2cec2c66819307002a4001915e001626f6b021903840a82821b000001a2cec2be981915e0821b000001a2cec2c6681915e00da018195820ad833e893af965e233ccd85e96e324d716d14f292f32a5e7281581bc83017932181aa2006270310181a400656d65746572011b000001a2cec2c2800200031832"
+    },
+    {
+      "device_id": "esp32:0000000000bb",
+      "ontvangen": 1798765260,
+      "hex": "ab0001016171027265737033323a3030303030303030303062620315040605582060d1c3515f2a1acc4ef851e3f7de5fa0c8193215c2a39cedacfb7fc79bd743f6061a6b36f70c0aa401a40019113001626f6b021903840a82821b000001a2cec2c474191130821b000001a2cec2cc4419113002a40019064001626f6b021903840a82821b000001a2cec2c474190640821b000001a2cec2cc4419064003a500183c01626f6b02185a04183c05183c04a4001902bc01626f6b021903840a82821b000001a2cec2c4741902bc821b000001a2cec2cc441902bc0da018195820e6d6e17ccffcd0e1557c93ced875761e5c4bd3c82112b64bfe5fd9699e6b7651181aa200636e74700181a400686170706172616174011b000001a2cec2c85c021905dc031864"
+    },
+    {
+      "device_id": "esp32:0123456789ab",
+      "ontvangen": 1798766160,
+      "hex": "ab0001016171027265737033323a303132333435363738396162030b04070558205e32c7fcec34ad0436bcb1f754f75178dfd62851589c7012978109758f704696061a6b36fa900aa201a40019307001626f6b021903840a82821b000001a2ced07a38193070821b000001a2ced0820819307002a4001915e001626f6b021903840a82821b000001a2ced07a381915e0821b000001a2ced082081915e00da018195820ad833e893af965e233ccd85e96e324d716d14f292f32a5e7281581bc83017932181aa2006270310181a400656d65746572011b000001a2ced07e200200031832"
+    },
+    {
+      "device_id": "esp32:0000000000bb",
+      "ontvangen": 1798766160,
+      "hex": "ab0001016171027265737033323a3030303030303030303062620315040705582067740a7bf9231660551150b9b1b8b6b8967affc47247283a917514596632a1d3061a6b36fa900aa401a40019113001626f6b021903840a82821b000001a2ced08014191130821b000001a2ced087e419113002a40019064001626f6b021903840a82821b000001a2ced08014190640821b000001a2ced087e419064003a500183c01626f6b02185a04183c05183c04a4001902bc01626f6b021903840a82821b000001a2ced080141902bc821b000001a2ced087e41902bc0da018195820e6d6e17ccffcd0e1557c93ced875761e5c4bd3c82112b64bfe5fd9699e6b7651181aa200636e74700181a400686170706172616174011b000001a2ced083fc021905dc031864"
+    },
+    {
+      "device_id": "esp32:0123456789ab",
+      "ontvangen": 1798767060,
+      "hex": "ab0001016171027265737033323a303132333435363738396162030b04080558205ec11f059a30b1b43552c58afd15da7a5bdd631d9135c2cb2803f5b928a28a49061a6b36fe140aa201a40019307001626f6b021903840a82821b000001a2cede35d8193070821b000001a2cede3da819307002a4001915e001626f6b021903840a82821b000001a2cede35d81915e0821b000001a2cede3da81915e00da018195820ad833e893af965e233ccd85e96e324d716d14f292f32a5e7281581bc83017932181aa2006270310181a400656d65746572011b000001a2cede39c00200031832"
+    },
+    {
+      "device_id": "esp32:0000000000bb",
+      "ontvangen": 1798767060,
+      "hex": "ab0001016171027265737033323a3030303030303030303062620315040805582052f6ecc57d61e584ba3203608ba8cc589c0a55bf21ffb5c0bd6247767cf1a4c2061a6b36fe140aa401a40019113001626f6b021903840a82821b000001a2cede3bb4191130821b000001a2cede438419113002a40019064001626f6b021903840a82821b000001a2cede3bb4190640821b000001a2cede438419064003a500183c01626f6b02185a04183c05183c04a4001902bc01626f6b021903840a82821b000001a2cede3bb41902bc821b000001a2cede43841902bc0da018195820e6d6e17ccffcd0e1557c93ced875761e5c4bd3c82112b64bfe5fd9699e6b7651181aa200636e74700181a400686170706172616174011b000001a2cede3f9c021905dc031864"
+    }
+  ],
+  "kwartieren": [
+    {
+      "period_start": 1798761600,
+      "status": "definitief",
+      "geldig": true,
+      "reden": null,
+      "details": [],
+      "definitief_op": 1798764000,
+      "rekenwijze": "v1",
+      "beschrijving_versie": 1,
+      "beschrijving_hash": "781dea3317c9cf5abe1202e555f802ffbc7a4c3346529c2b71eb765fb7d71967",
+      "registratie_versie": 1,
+      "registratie_hash": "f536b122f7517dd5a097c19d3d94c11e45deb42fbae3907e26c9e59bd8f9c5c9",
+      "bibliotheek": "1.0.0",
+      "combinator": "1.0.0",
+      "eta_tabel": "2026-12-31.2",
+      "nacht": true,
+      "wissel": false,
+      "rollen": [
+        {
+          "rol": "net.afname",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 3
+          },
+          "begin": {
+            "lo": 10000,
+            "hi": 10001
+          },
+          "eind": {
+            "lo": 11200,
+            "hi": 11201
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "net.teruglevering",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 3
+          },
+          "begin": {
+            "lo": 5000,
+            "hi": 5001
+          },
+          "eind": {
+            "lo": 5000,
+            "hi": 5001
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.laden",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 3
+          },
+          "begin": {
+            "lo": 2000,
+            "hi": 2001
+          },
+          "eind": {
+            "lo": 3200,
+            "hi": 3201
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.ontladen",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 3
+          },
+          "begin": {
+            "lo": 1000,
+            "hi": 1001
+          },
+          "eind": {
+            "lo": 1000,
+            "hi": 1001
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.soc",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 3,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 3
+          },
+          "begin": null,
+          "eind": null,
+          "soc_min": 60,
+          "reden": null
+        },
+        {
+          "rol": "pv.0",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 4,
+          "kanaal_naam": null,
+          "kritiek": false,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 3
+          },
+          "begin": {
+            "lo": 700,
+            "hi": 701
+          },
+          "eind": {
+            "lo": 700,
+            "hi": 701
+          },
+          "soc_min": null,
+          "reden": null
+        }
+      ],
+      "klok": {
+        "esp32:0000000000bb": {
+          "afwijking_ms": 1500,
+          "onzekerheid_ms": 150,
+          "geldig": true
+        },
+        "esp32:0123456789ab": {
+          "afwijking_ms": 0,
+          "onzekerheid_ms": 0,
+          "geldig": true
+        }
+      },
+      "wacht_op": [],
+      "resultaat": {
+        "correctie": 0,
+        "netlading": 1199,
+        "naar_net": 0,
+        "huisdeel": 1,
+        "overdracht": 0,
+        "pv": 0,
+        "pv_bronnen": [
+          "nacht"
+        ],
+        "afname": 1199,
+        "terug": 0,
+        "eps": null,
+        "nl_maand": 1199,
+        "bn_maand": 0,
+        "accus": [
+          {
+            "g": 1199,
+            "correctie": 0,
+            "c": 1199,
+            "d": 0,
+            "h": 1,
+            "cap": 4900,
+            "deel": 1,
+            "netlading": 1199,
+            "m": 1000
+          }
+        ]
+      }
+    },
+    {
+      "period_start": 1798762500,
+      "status": "definitief",
+      "geldig": true,
+      "reden": null,
+      "details": [],
+      "definitief_op": 1798764900,
+      "rekenwijze": "v1",
+      "beschrijving_versie": 1,
+      "beschrijving_hash": "781dea3317c9cf5abe1202e555f802ffbc7a4c3346529c2b71eb765fb7d71967",
+      "registratie_versie": 1,
+      "registratie_hash": "f536b122f7517dd5a097c19d3d94c11e45deb42fbae3907e26c9e59bd8f9c5c9",
+      "bibliotheek": "1.0.0",
+      "combinator": "1.0.0",
+      "eta_tabel": "2026-12-31.2",
+      "nacht": true,
+      "wissel": false,
+      "rollen": [
+        {
+          "rol": "net.afname",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 4
+          },
+          "begin": {
+            "lo": 11200,
+            "hi": 11201
+          },
+          "eind": {
+            "lo": 12400,
+            "hi": 12401
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "net.teruglevering",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 4
+          },
+          "begin": {
+            "lo": 5000,
+            "hi": 5001
+          },
+          "eind": {
+            "lo": 5000,
+            "hi": 5001
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.laden",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 4
+          },
+          "begin": {
+            "lo": 3200,
+            "hi": 3201
+          },
+          "eind": {
+            "lo": 4400,
+            "hi": 4401
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.ontladen",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 4
+          },
+          "begin": {
+            "lo": 1000,
+            "hi": 1001
+          },
+          "eind": {
+            "lo": 1000,
+            "hi": 1001
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.soc",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 3,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 4
+          },
+          "begin": null,
+          "eind": null,
+          "soc_min": 60,
+          "reden": null
+        },
+        {
+          "rol": "pv.0",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 4,
+          "kanaal_naam": null,
+          "kritiek": false,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 4
+          },
+          "begin": {
+            "lo": 700,
+            "hi": 701
+          },
+          "eind": {
+            "lo": 700,
+            "hi": 701
+          },
+          "soc_min": null,
+          "reden": null
+        }
+      ],
+      "klok": {
+        "esp32:0000000000bb": {
+          "afwijking_ms": 1500,
+          "onzekerheid_ms": 150,
+          "geldig": true
+        },
+        "esp32:0123456789ab": {
+          "afwijking_ms": 0,
+          "onzekerheid_ms": 0,
+          "geldig": true
+        }
+      },
+      "wacht_op": [],
+      "resultaat": {
+        "correctie": 0,
+        "netlading": 1199,
+        "naar_net": 0,
+        "huisdeel": 1,
+        "overdracht": 0,
+        "pv": 0,
+        "pv_bronnen": [
+          "nacht"
+        ],
+        "afname": 1199,
+        "terug": 0,
+        "eps": null,
+        "nl_maand": 1199,
+        "bn_maand": 0,
+        "accus": [
+          {
+            "g": 2397,
+            "correctie": 0,
+            "c": 1199,
+            "d": 0,
+            "h": 1,
+            "cap": 4900,
+            "deel": 1,
+            "netlading": 1199,
+            "m": 1001
+          }
+        ]
+      }
+    },
+    {
+      "period_start": 1798763400,
+      "status": "definitief",
+      "geldig": false,
+      "reden": "ontbreekt",
+      "details": [
+        "ontbreekt: esp32:0000000000bb heeft (nog) niet geleverd"
+      ],
+      "definitief_op": 1798765800,
+      "rekenwijze": "v1",
+      "beschrijving_versie": 1,
+      "beschrijving_hash": "781dea3317c9cf5abe1202e555f802ffbc7a4c3346529c2b71eb765fb7d71967",
+      "registratie_versie": 1,
+      "registratie_hash": "f536b122f7517dd5a097c19d3d94c11e45deb42fbae3907e26c9e59bd8f9c5c9",
+      "bibliotheek": "1.0.0",
+      "combinator": "1.0.0",
+      "eta_tabel": "2026-12-31.2",
+      "nacht": true,
+      "wissel": false,
+      "rollen": [
+        {
+          "rol": "net.afname",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 5
+          },
+          "begin": {
+            "lo": 12400,
+            "hi": 12401
+          },
+          "eind": {
+            "lo": 12400,
+            "hi": 12401
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "net.teruglevering",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 5
+          },
+          "begin": {
+            "lo": 5000,
+            "hi": 5001
+          },
+          "eind": {
+            "lo": 5300,
+            "hi": 5301
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.laden",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ontbreekt",
+          "herkomst": null,
+          "begin": {
+            "lo": 4400,
+            "hi": 4401
+          },
+          "eind": null,
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.ontladen",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ontbreekt",
+          "herkomst": null,
+          "begin": {
+            "lo": 1000,
+            "hi": 1001
+          },
+          "eind": null,
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.soc",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 3,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ontbreekt",
+          "herkomst": null,
+          "begin": null,
+          "eind": null,
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "pv.0",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 4,
+          "kanaal_naam": null,
+          "kritiek": false,
+          "status": "ontbreekt",
+          "herkomst": null,
+          "begin": {
+            "lo": 700,
+            "hi": 701
+          },
+          "eind": null,
+          "soc_min": null,
+          "reden": null
+        }
+      ],
+      "klok": {
+        "esp32:0123456789ab": {
+          "afwijking_ms": 0,
+          "onzekerheid_ms": 0,
+          "geldig": true
+        }
+      },
+      "wacht_op": [],
+      "resultaat": {
+        "correctie": 0,
+        "netlading": 0,
+        "naar_net": 0,
+        "huisdeel": 0,
+        "overdracht": 0,
+        "pv": 0,
+        "pv_bronnen": [],
+        "afname": 0,
+        "terug": 0,
+        "eps": null,
+        "nl_maand": 0,
+        "bn_maand": 0,
+        "accus": [
+          {
+            "g": 1022,
+            "correctie": 0,
+            "c": 0,
+            "d": 0,
+            "h": 0,
+            "cap": 0,
+            "deel": 0,
+            "netlading": 0,
+            "m": null
+          }
+        ]
+      }
+    },
+    {
+      "period_start": 1798764300,
+      "status": "definitief",
+      "geldig": false,
+      "reden": "ontbreekt",
+      "details": [],
+      "definitief_op": 1798766700,
+      "rekenwijze": "v1",
+      "beschrijving_versie": 1,
+      "beschrijving_hash": "781dea3317c9cf5abe1202e555f802ffbc7a4c3346529c2b71eb765fb7d71967",
+      "registratie_versie": 1,
+      "registratie_hash": "f536b122f7517dd5a097c19d3d94c11e45deb42fbae3907e26c9e59bd8f9c5c9",
+      "bibliotheek": "1.0.0",
+      "combinator": "1.0.0",
+      "eta_tabel": "2026-12-31.2",
+      "nacht": true,
+      "wissel": false,
+      "rollen": [
+        {
+          "rol": "net.afname",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 6
+          },
+          "begin": {
+            "lo": 12400,
+            "hi": 12401
+          },
+          "eind": {
+            "lo": 12400,
+            "hi": 12401
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "net.teruglevering",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 6
+          },
+          "begin": {
+            "lo": 5300,
+            "hi": 5301
+          },
+          "eind": {
+            "lo": 5600,
+            "hi": 5601
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.laden",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 6
+          },
+          "begin": null,
+          "eind": {
+            "lo": 4400,
+            "hi": 4401
+          },
+          "soc_min": null,
+          "reden": "ontbreekt"
+        },
+        {
+          "rol": "accu.0.ontladen",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 6
+          },
+          "begin": null,
+          "eind": {
+            "lo": 1600,
+            "hi": 1601
+          },
+          "soc_min": null,
+          "reden": "ontbreekt"
+        },
+        {
+          "rol": "accu.0.soc",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 3,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 6
+          },
+          "begin": null,
+          "eind": null,
+          "soc_min": 60,
+          "reden": null
+        },
+        {
+          "rol": "pv.0",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 4,
+          "kanaal_naam": null,
+          "kritiek": false,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 6
+          },
+          "begin": null,
+          "eind": {
+            "lo": 700,
+            "hi": 701
+          },
+          "soc_min": null,
+          "reden": "ontbreekt"
+        }
+      ],
+      "klok": {
+        "esp32:0000000000bb": {
+          "afwijking_ms": 1500,
+          "onzekerheid_ms": 150,
+          "geldig": true
+        },
+        "esp32:0123456789ab": {
+          "afwijking_ms": 0,
+          "onzekerheid_ms": 0,
+          "geldig": true
+        }
+      },
+      "wacht_op": [],
+      "resultaat": {
+        "correctie": 0,
+        "netlading": 0,
+        "naar_net": 0,
+        "huisdeel": 0,
+        "overdracht": 0,
+        "pv": 0,
+        "pv_bronnen": [],
+        "afname": 0,
+        "terug": 0,
+        "eps": null,
+        "nl_maand": 0,
+        "bn_maand": 0,
+        "accus": [
+          {
+            "g": 0,
+            "correctie": 0,
+            "c": 0,
+            "d": 0,
+            "h": 0,
+            "cap": 0,
+            "deel": 0,
+            "netlading": 0,
+            "m": null
+          }
+        ]
+      }
+    },
+    {
+      "period_start": 1798765200,
+      "status": "definitief",
+      "geldig": true,
+      "reden": null,
+      "details": [],
+      "definitief_op": 1798767600,
+      "rekenwijze": "v1",
+      "beschrijving_versie": 1,
+      "beschrijving_hash": "781dea3317c9cf5abe1202e555f802ffbc7a4c3346529c2b71eb765fb7d71967",
+      "registratie_versie": 1,
+      "registratie_hash": "f536b122f7517dd5a097c19d3d94c11e45deb42fbae3907e26c9e59bd8f9c5c9",
+      "bibliotheek": "1.0.0",
+      "combinator": "1.0.0",
+      "eta_tabel": "2026-12-31.2",
+      "nacht": true,
+      "wissel": false,
+      "rollen": [
+        {
+          "rol": "net.afname",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 7
+          },
+          "begin": {
+            "lo": 12400,
+            "hi": 12401
+          },
+          "eind": {
+            "lo": 12400,
+            "hi": 12401
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "net.teruglevering",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 7
+          },
+          "begin": {
+            "lo": 5600,
+            "hi": 5601
+          },
+          "eind": {
+            "lo": 5600,
+            "hi": 5601
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.laden",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 7
+          },
+          "begin": {
+            "lo": 4400,
+            "hi": 4401
+          },
+          "eind": {
+            "lo": 4400,
+            "hi": 4401
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.ontladen",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 7
+          },
+          "begin": {
+            "lo": 1600,
+            "hi": 1601
+          },
+          "eind": {
+            "lo": 1600,
+            "hi": 1601
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.soc",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 3,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 7
+          },
+          "begin": null,
+          "eind": null,
+          "soc_min": 60,
+          "reden": null
+        },
+        {
+          "rol": "pv.0",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 4,
+          "kanaal_naam": null,
+          "kritiek": false,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 7
+          },
+          "begin": {
+            "lo": 700,
+            "hi": 701
+          },
+          "eind": {
+            "lo": 700,
+            "hi": 701
+          },
+          "soc_min": null,
+          "reden": null
+        }
+      ],
+      "klok": {
+        "esp32:0000000000bb": {
+          "afwijking_ms": 1500,
+          "onzekerheid_ms": 150,
+          "geldig": true
+        },
+        "esp32:0123456789ab": {
+          "afwijking_ms": 0,
+          "onzekerheid_ms": 0,
+          "geldig": true
+        }
+      },
+      "wacht_op": [],
+      "resultaat": {
+        "correctie": 0,
+        "netlading": 0,
+        "naar_net": 0,
+        "huisdeel": 1,
+        "overdracht": 0,
+        "pv": 0,
+        "pv_bronnen": [
+          "nacht"
+        ],
+        "afname": 0,
+        "terug": 0,
+        "eps": null,
+        "nl_maand": 0,
+        "bn_maand": 0,
+        "accus": [
+          {
+            "g": 0,
+            "correctie": 0,
+            "c": 0,
+            "d": 0,
+            "h": 1,
+            "cap": 4900,
+            "deel": 1,
+            "netlading": 0,
+            "m": 1600
+          }
+        ]
+      }
+    },
+    {
+      "period_start": 1798766100,
+      "status": "definitief",
+      "geldig": true,
+      "reden": null,
+      "details": [],
+      "definitief_op": 1798768500,
+      "rekenwijze": "v1",
+      "beschrijving_versie": 1,
+      "beschrijving_hash": "781dea3317c9cf5abe1202e555f802ffbc7a4c3346529c2b71eb765fb7d71967",
+      "registratie_versie": 1,
+      "registratie_hash": "f536b122f7517dd5a097c19d3d94c11e45deb42fbae3907e26c9e59bd8f9c5c9",
+      "bibliotheek": "1.0.0",
+      "combinator": "1.0.0",
+      "eta_tabel": "2026-12-31.2",
+      "nacht": true,
+      "wissel": false,
+      "rollen": [
+        {
+          "rol": "net.afname",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 8
+          },
+          "begin": {
+            "lo": 12400,
+            "hi": 12401
+          },
+          "eind": {
+            "lo": 12400,
+            "hi": 12401
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "net.teruglevering",
+          "apparaat": "esp32:0123456789ab",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0123456789ab",
+            "epoch": 11,
+            "seq": 8
+          },
+          "begin": {
+            "lo": 5600,
+            "hi": 5601
+          },
+          "eind": {
+            "lo": 5600,
+            "hi": 5601
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.laden",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 1,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 8
+          },
+          "begin": {
+            "lo": 4400,
+            "hi": 4401
+          },
+          "eind": {
+            "lo": 4400,
+            "hi": 4401
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.ontladen",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 2,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 8
+          },
+          "begin": {
+            "lo": 1600,
+            "hi": 1601
+          },
+          "eind": {
+            "lo": 1600,
+            "hi": 1601
+          },
+          "soc_min": null,
+          "reden": null
+        },
+        {
+          "rol": "accu.0.soc",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 3,
+          "kanaal_naam": null,
+          "kritiek": true,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 8
+          },
+          "begin": null,
+          "eind": null,
+          "soc_min": 60,
+          "reden": null
+        },
+        {
+          "rol": "pv.0",
+          "apparaat": "esp32:0000000000bb",
+          "kanaal": 4,
+          "kanaal_naam": null,
+          "kritiek": false,
+          "status": "ok",
+          "herkomst": {
+            "apparaat": "esp32:0000000000bb",
+            "epoch": 21,
+            "seq": 8
+          },
+          "begin": {
+            "lo": 700,
+            "hi": 701
+          },
+          "eind": {
+            "lo": 700,
+            "hi": 701
+          },
+          "soc_min": null,
+          "reden": null
+        }
+      ],
+      "klok": {
+        "esp32:0000000000bb": {
+          "afwijking_ms": 1500,
+          "onzekerheid_ms": 150,
+          "geldig": true
+        },
+        "esp32:0123456789ab": {
+          "afwijking_ms": 0,
+          "onzekerheid_ms": 0,
+          "geldig": true
+        }
+      },
+      "wacht_op": [],
+      "resultaat": {
+        "correctie": 0,
+        "netlading": 0,
+        "naar_net": 0,
+        "huisdeel": 1,
+        "overdracht": 0,
+        "pv": 0,
+        "pv_bronnen": [
+          "nacht"
+        ],
+        "afname": 0,
+        "terug": 0,
+        "eps": null,
+        "nl_maand": 0,
+        "bn_maand": 0,
+        "accus": [
+          {
+            "g": 0,
+            "correctie": 0,
+            "c": 0,
+            "d": 0,
+            "h": 1,
+            "cap": 4900,
+            "deel": 1,
+            "netlading": 0,
+            "m": 1600
+          }
+        ]
+      }
+    }
+  ]
+}

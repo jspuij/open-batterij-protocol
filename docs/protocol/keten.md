@@ -105,15 +105,17 @@ Dezelfde controle doet de firmware vóór **elk** kwartierrecord, ook tijdens he
 
 | Controle | Gevolg |
 |---|---|
-| Schema en canonieke CBOR | Anders definitief geweigerd (`schema`, `niet-canoniek`). |
+| Schema en canonieke CBOR | Anders definitief geweigerd (`schema`, `niet-canoniek`). Bij v1 geldt dit voor de envelop; een inhoudsfout geeft `opgeslagen-ongeldig` (zie [Records v1](records-v1.md#verwerking-door-het-knooppunt)). |
 | `device_id` in het record = apparaat van het token | Anders `ander-apparaat`. |
 | (`device_id`, epoch, seq) bestaat al met **dezelfde** hash | Idempotent: geldt als opgeslagen. |
 | (`device_id`, epoch, seq) bestaat al met een **andere** hash | `seq-conflict`; het record wordt bewaard in de tabel `rejected`. |
 | Kwartier ver in de toekomst: `period_start + 900 > nu + 24 h` | Definitief geweigerd: `tijd-onmogelijk`. |
 | Kwartier nog niet voorbij: `period_start + 900 > nu + 120 s` | Tijdelijk geweigerd: `kwartier-niet-voorbij`. |
 | `period_start` niet strikt oplopend ten opzichte van het dichtstbijzijnde kwartierrecord met lagere én met hogere `seq` in dezelfde epoch | `tijd-niet-oplopend`. Werkt ook als records ongeordend binnenkomen. |
+| De epoch bevat al records van een andere recordversie | `versie-gemengd`. De versie wisselt alleen bij een nieuwe epoch. |
+| Vanaf v1: `prev_hash` past niet bij de opgeslagen voorganger, of een opgeslagen opvolger verwijst niet naar dit record | `keten-breuk` (definitief). |
 
-De controle op conflict en het opslaan gebeuren in één transactie. De ketenhash (`prev_hash`) wordt bij ontvangst **niet** afgedwongen: een record met een niet-passende `prev_hash` wordt opgeslagen en daarna als `breuk` gerapporteerd. Zo gaat er geen gegeven verloren, en blijft zichtbaar dat er iets mis is.
+De controle op conflict en het opslaan gebeuren in één transactie. Bij **v0-records** wordt de ketenhash (`prev_hash`) bij ontvangst **niet** afgedwongen: een record met een niet-passende `prev_hash` wordt opgeslagen en daarna als `breuk` gerapporteerd. Zo gaat er geen gegeven verloren, en blijft zichtbaar dat er iets mis is. Vanaf **v1** (ook bij een onbekende hogere versie) weigert het knooppunt zo'n record definitief met `keten-breuk`, zoals het ontwerp voorschrijft; een ontbrekende buur is daarbij geen breuk maar een open gat. Een v1-epoch begint met een apparaatbeschrijving (`d`) op `seq` 1; de regels voor `vorige_epoch_hash` en gat-records zijn gelijk aan v0.
 
 ### Ketenstatus per record
 

@@ -78,14 +78,15 @@ Logniveaus stel je in onder `Logging:LogLevel`, zoals in elke ASP.NET Core-toepa
 
 ## Beheeropdrachten (CLI)
 
-Het programma `Obp.Node` start de webserver, tenzij het eerste argument `token` of `pin` is.
+Het programma `Obp.Node` start de webserver, tenzij het eerste argument `token`, `pin` of `installatie` is.
 
 | Opdracht | Effect |
 |---|---|
-| `Obp.Node token nieuw <device_id>` | Maakt een **apparaattoken** (rol `device`) voor het meetkastje met dat id. Het id moet het patroon `^obp-[0-9a-f]{12}$` hebben (kleine letters); anders volgt een foutmelding en afsluitcode 2, want met een ander id zou het knooppunt elk record weigeren als `ander-apparaat`. |
+| `Obp.Node token nieuw <device_id>` | Maakt een **apparaattoken** (rol `device`) voor het meetkastje met dat id. Het id moet het patroon `^obp-[0-9a-f]{12}$` hebben (kleine letters), of de v1-vorm `^[a-z0-9]{1,16}:[a-z0-9._-]{1,47}$` (bijvoorbeeld `esp32:0123456789ab`, zie [Records v1](../protocol/records-v1.md#bevroren-envelop)); anders volgt een foutmelding en afsluitcode 2, want met een ander id zou het knooppunt elk record weigeren als `ander-apparaat`. |
 | `Obp.Node token nieuw beheer` | Maakt een **beheertoken** (rol `beheer`). De naam `beheer` is gereserveerd. |
 | `Obp.Node token lezer <naam>` | Maakt een **lezer-token** (rol `lezer`) met een vrij te kiezen naam, bijvoorbeeld `homeassistant`. |
 | `Obp.Node pin` | Toont de SPKI-pin van het certificaat in de datamap (maakt het certificaat aan als het nog niet bestaat). |
+| `Obp.Node installatie …` | Installaties beheren, zie [Installaties](#installaties). |
 
 Elke opdracht accepteert `--Obp:DataDir=<map>`. Een onbekende opdracht geeft een gebruiksmelding en afsluitcode 2.
 
@@ -95,7 +96,7 @@ Token voor obp-0123456789ab (wordt maar één keer getoond):
 <43 tekens base64url>
 
 $ Obp.Node token lezer homeassistant --Obp:DataDir=/var/lib/obp
-Lezer-token voor homeassistant, alleen GET /v1/devices* (wordt maar één keer getoond):
+Lezer-token voor homeassistant, alleen lezen: GET /v1/devices*, /v1/beschrijvingen, /v1/installaties*, /v1/tijd (wordt maar één keer getoond):
 <43 tekens base64url>
 
 $ Obp.Node pin --Obp:DataDir=/var/lib/obp
@@ -116,6 +117,38 @@ Draai de opdrachten als dezelfde gebruiker als de dienst. Maak je als root een t
 !!! warning "Apparaat-id controleren"
     `token nieuw` controleert het formaat van het apparaat-id niet. Een tikfout levert een geldig token op voor een apparaat dat niet bestaat; het meetkastje krijgt dan op elk record de weigering `ander-apparaat`. Neem het id letterlijk over van de console van het meetkastje (`obp-` plus 12 kleine hex-tekens).
 
+## Installaties
+
+Een [installatie](../protocol/installatie.md) is één aansluiting met één of meer meetapparaten. Het knooppunt rekent per installatie [gecombineerde kwartieren](lees-api.md#get-v1installatiesidkwartieren). Zonder installatie werkt alles zoals voorheen: aanleveren en de bestaande lees-API hebben geen installatie nodig, ook niet voor een v0-meetkastje.
+
+| Opdracht | Effect |
+|---|---|
+| `Obp.Node installatie nieuw <id>` | Maakt een installatie. Het id volgt `^[a-z0-9][a-z0-9._-]{0,47}$`, bijvoorbeeld `thuis`. |
+| `Obp.Node installatie koppel <id> <device_id>` | Koppelt een meetapparaat. Een apparaat hoort **voorgoed** bij één installatie; koppelen is niet terug te draaien. |
+| `Obp.Node installatie beschrijving <id> <bestand.json>` | Voegt een versie van de [installatiebeschrijving](../protocol/installatie.md#installatiebeschrijving) toe (JSON, met optioneel `geldig_vanaf`). Toont versie, hash, `geldig_vanaf` en waarschuwingen. |
+| `Obp.Node installatie registratie <id> <bestand.json>` | Voegt een versie van het [registratieblok](../protocol/installatie.md#registratieblok) toe. |
+| `Obp.Node installatie toon [<id>]` | Zonder id: alle installaties. Met id: apparaten en alle versies, met hun inhoud. |
+
+Het knooppunt slaat de canonieke CBOR op, niet de JSON. Een fout (onbekend veld, geen kwartiergrens, `geldig_vanaf` te vroeg, een kanaal met twee rollen, …) geeft een melding per fout en afsluitcode 1; er wordt dan niets opgeslagen. Versies zijn nooit te wijzigen of te verwijderen: een fout herstel je met een nieuwe versie met een latere `geldig_vanaf`.
+
+```text
+$ Obp.Node installatie nieuw thuis --Obp:DataDir=/var/lib/obp
+Installatie thuis aangemaakt.
+$ Obp.Node installatie koppel thuis esp32:0123456789ab --Obp:DataDir=/var/lib/obp
+esp32:0123456789ab gekoppeld aan thuis.
+$ Obp.Node installatie beschrijving thuis beschrijving.json --Obp:DataDir=/var/lib/obp
+{
+  "versie": 1,
+  "hash": "8992bec9…",
+  "geldig_vanaf": 1798761600,
+  "waarschuwingen": [ "er is nog geen registratie voor dit moment: de kwartieren zijn config-ongeldig tot er een is" ]
+}
+```
+
+Een v0-meetkastje krijgt een installatie met de impliciete beschrijving: `{"impliciet_v0": true}` als beschrijving, en een registratie met één DC-accu, de aansluitwaarde en de PV-velden `dc` en `ac`.
+
+Dezelfde handelingen kunnen via de API met een beheertoken: `POST /v1/installaties` (`{"id": "…"}`), `POST /v1/installaties/{id}/apparaten` (`{"device_id": "…"}`), `POST /v1/installaties/{id}/beschrijvingen` en `POST /v1/installaties/{id}/registraties` (de JSON hierboven). Antwoord 201 met dezelfde JSON als de CLI; bij een fout 400 (ongeldig), 404 (installatie onbekend) of 409 (bestaat al, of apparaat al gekoppeld) met `{"fouten": ["…"]}`. Een body is ten hoogste 64 KiB.
+
 ## Rollen
 
 Elk token heeft precies één rol. De rol bepaalt per endpoint wat mag.
@@ -127,13 +160,15 @@ Elk token heeft precies één rol. De rol bepaalt per endpoint wat mag.
 | `POST /v1/blocks/lost` | ✅ | 403 | 403 | 401 |
 | `GET /v1/devices` | 403 | ✅ | ✅ | 401 |
 | `GET /v1/devices/{id}/quarters` | 403 | ✅ (alle apparaten) | ✅ (alle apparaten) | 401 |
+| `GET /v1/installaties`, `GET /v1/installaties/{id}`, `GET /v1/installaties/{id}/kwartieren` | 403 | ✅ | ✅ | 401 |
+| `POST /v1/installaties`, `…/{id}/apparaten`, `…/{id}/beschrijvingen`, `…/{id}/registraties` | 403 | 403 | ✅ | 401 |
 
 - Een **apparaattoken** hoort bij één apparaat-id. Records met een ander `device_id` worden geweigerd (`ander-apparaat`), en een blok wordt alleen aangenomen als een record van datzelfde apparaat ernaar verwijst. Een apparaattoken kan niets lezen, ook niet de eigen gegevens.
 - Een **lezer-token** kan alleen lezen. Op een schrijvend endpoint krijgt het 403 en geen 401: zo start Home Assistant geen onterechte herauthenticatie.
-- Een **beheertoken** kan op dit moment hetzelfde als een lezer-token. De rol is er voor toekomstig beheer.
+- Een **beheertoken** kan alles lezen wat een lezer-token kan, en daarnaast installaties beheren (de `POST`-endpoints onder `/v1/installaties`).
 
 !!! info "Gepland"
-    Beheertaken via de API (zoals tokens intrekken of doorstuurbestemmingen instellen) bestaan nog niet. Nu verschillen `lezer` en `beheer` alleen in naam.
+    Andere beheertaken via de API (zoals tokens intrekken of doorstuurbestemmingen instellen) bestaan nog niet.
 
 ## Hoe tokens werken
 

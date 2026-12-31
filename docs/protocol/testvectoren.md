@@ -9,7 +9,9 @@ De map `testvectors/` in de broncode bevat gedeelde vectoren waartegen de refere
 | `cbor.json` | Primitieve CBOR-gevallen | Knooppunt (Obp.Core) | Firmware (`obp_cbor`) |
 | `records.json` | Vier complete records met hash | Knooppunt (Obp.Core) | Firmware (`obp_record`) |
 | `fw/record-block.json` | Record plus meetblok uit de firmware | Firmware (hosttests) | Knooppunt (Obp.Core en opslag) |
-| `ack/ack.json` | Echt antwoord van `POST /v1/records` | Knooppunt (API-test) | Firmware (`obp_ack`) |
+| `ack/ack.json` | Echt antwoord van `POST /v1/records` (sleutels 0–2) | Knooppunt (API-test) | Firmware (`obp_ack`) |
+| `ack/ack-v1.json` | Echt antwoord met knooppunttijd en bijzonderheden (sleutels 0–4) | Knooppunt (API-test) | Firmware (`obp_ack`, v1) |
+| `v1/records.json` | v1-records, positief en negatief, met de verwachte uitkomst | Knooppunt (Obp.Core) | Firmware v1, andere implementaties |
 | `pin/cert.der`, `pin/pin.txt` | Certificaat en verwachte SPKI-pin | Knooppunt | Knooppunt en firmware (`obp_tlspin`) |
 | `envoy/` | Antwoorden van de lokale Envoy-API en een JWT | Opname en synthetisch | Firmware (`obp_envoy_parse`) |
 | `ha/quarters.json`, `ha/deltas.json` | Antwoorden van de lees-API en verwachte verschillen | Knooppunt (API-test) en met de hand | Home Assistant-integratie |
@@ -78,6 +80,43 @@ Het knooppunt controleert dat het record wordt geaccepteerd, dat het naar het bl
 
 De batch bevat een opgeslagen record, een kapot record (afgehandeld met `null`-epoch en -seq en reden `niet-canoniek`) en twee records die nog niet voorbij zijn (`later`). De firmware controleert dat ze het antwoord parst, per positie de juiste toestand bepaalt en het watermark correct opschuift. Zie [Transport](transport.md#voorbeeld).
 
+Het knooppunt geeft sinds v1 ook sleutels 3 en 4 terug. Dit bestand bevat **sleutels 0–2** van het echte antwoord en is byte voor byte gelijk aan de versie van vóór v1; het volledige antwoord staat in `ack/ack-v1.json`.
+
+## `ack/ack-v1.json`
+
+Een echt antwoord met alle vijf sleutels, voor de batch [`d`, kapot record, `q` met een typefout, `q` in de toekomst, record van versie 2].
+
+| Veld | Inhoud |
+|---|---|
+| `items` | (`epoch`, `seq`) per positie |
+| `expected` | Verwachte toestand per positie in de firmware: `stored`, `handled` of `pending` |
+| `watermark_index` | Index van het laatste record waartoe het watermark opschuift |
+| `node_time_ms` | De waarde in sleutel 3 |
+| `response` | Het CBOR-antwoord (hex) |
+
+De ongeldige `q` en het record van versie 2 staan in de bereiken van sleutel 0 én in sleutel 4 (`opgeslagen-ongeldig`, `opgeslagen-onbekend`). De bestaande parser van de v0-firmware (`obp_ack.c`, tot en met 0.1.3) geeft op dit antwoord precies `expected` en `watermark_index`: hij slaat sleutels 3 en 4 over omdat hun waarden arrays zijn.
+
+## `v1/records.json`
+
+Records volgens [Records v1](records-v1.md). Per geval:
+
+| Veld | Inhoud |
+|---|---|
+| `name` | Naam van het geval |
+| `verwacht` | `geldig`, `ongeldig` (opslaan en bevestigen als `opgeslagen-ongeldig`), `onbekend` (`opgeslagen-onbekend`) of `geweigerd` (definitief) |
+| `reden` | Bij `geweigerd`: `schema` of `niet-canoniek`; anders `null` |
+| `toelichting` | Wat het geval test |
+| `hex`, `sha256` | Het record en zijn hash |
+| `diag` | Diagnostische notatie, of `null` als de bytes geen geldige CBOR volgens de regels zijn |
+
+De geldige gevallen zijn een `d` (twee bronnen, vijf kanalen), een `q` die naar de hash van die `d` verwijst, de twee gatsoorten, en records met onbekende sleutels, extensiesleutels, leveranciersvelden en onbekende waarden in open lijsten (must-ignore). Uitkomsten op opslagniveau (`ander-apparaat`, `seq-conflict`, `keten-breuk`, `versie-gemengd`, tijdregels, `beschrijving-onbekend`) hangen af van wat het knooppunt al heeft en staan in de tests van het knooppunt. Zie ook `testvectors/v1/README.md`.
+
+## `v1/installatie.json` en `v1/installatie-kwartieren.json`
+
+[Installatiebeschrijving en registratie](installatie.md) als JSON-invoer en als canonieke CBOR (`hex`, `sha256`, `diag`), de impliciete v0-beschrijving met haar vaste hash, en negatieve gevallen (niet canoniek, onbekende sleutel, getal als tekst) met `verwacht: "ongeldig"`.
+
+`installatie-kwartieren.json` is een scenario voor de combinator: beschrijving en registratie (hex, `geldig_vanaf`), de records van twee apparaten in ontvangstvolgorde met hun ontvangsttijd, het leesmoment `nu` en de verwachte [gecombineerde kwartieren](../knooppunt/lees-api.md#get-v1installatiesidkwartieren). Een eigen implementatie die dezelfde records op dezelfde momenten ontvangt, moet dezelfde kwartieren geven. Zie ook `testvectors/v1/README.md`.
+
 ## `pin/`
 
 | Bestand | Inhoud |
@@ -118,9 +157,9 @@ Zie [Rekenregels](../rekenregels/index.md) voor de regels zelf.
 
 1. **Encoder:** bouw voor elk geval uit `cbor.json` de waarde op (maps in de genoemde invoervolgorde) en vergelijk de uitvoer met `hex`.
 2. **Decoder en validator:** lees elk record uit `records.json` en `fw/record-block.json`, controleer het schema en bereken de hash. Codeer opnieuw en vergelijk met de invoer.
-3. **Negatieve gevallen:** de referentie-implementaties testen daarnaast weigeringen die niet als bestand zijn opgenomen, zoals niet-gesorteerde maps (`a2 02 00 01 00`), een niet-kortste codering (`18 05`), indefinite lengths (`9f 01 ff`), dubbele sleutels (`a2 01 00 01 00`), gemengde sleuteltypes, floats (`f9 3c00`), booleans (`f5`), tags (`c1 00`), extra bytes na de waarde, een ontbrekende of onbekende sleutel, een verboden sleutel per soort, een verkeerde lengte van `prev_hash`, `period_start % 900 ≠ 0`, een `device_id` met hoofdletters of de verkeerde lengte, een onbekende kanaalstatus, minuten met een verkeerde lengte, `stream_epoch` of `gat_epoch` 0, ongeldige UTF-8 in een tekst (`niet-canoniek`) en nesting dieper dan 16 niveaus. Versie 1 is géén definitieve weigering maar de tijdelijke `versie-onbekend`. Neem die over in de eigen tests.
+3. **Negatieve gevallen:** de referentie-implementaties testen daarnaast weigeringen die niet als bestand zijn opgenomen, zoals niet-gesorteerde maps (`a2 02 00 01 00`), een niet-kortste codering (`18 05`), indefinite lengths (`9f 01 ff`), dubbele sleutels (`a2 01 00 01 00`), gemengde sleuteltypes, floats (`f9 3c00`), booleans (`f5`), tags (`c1 00`), extra bytes na de waarde, een ontbrekende of onbekende sleutel, een verboden sleutel per soort, een verkeerde lengte van `prev_hash`, `period_start % 900 ≠ 0`, een `device_id` met hoofdletters of de verkeerde lengte, een onbekende kanaalstatus, minuten met een verkeerde lengte, `stream_epoch` of `gat_epoch` 0, ongeldige UTF-8 in een tekst (`niet-canoniek`) en nesting dieper dan 16 niveaus. Voor een v0-decoder is versie 1 géén definitieve weigering maar de tijdelijke `versie-onbekend`; een knooppunt met v1 verwerkt versie 1 volgens [Records v1](records-v1.md) en slaat hogere versies op als `opgeslagen-onbekend`. Neem die over in de eigen tests. De negatieve gevallen van v1 staan wél als bestand in `v1/records.json`.
 4. **Blokken:** inflate `block` uit `fw/record-block.json` met een raw-inflate, controleer de hash over de gecomprimeerde bytes en decodeer de kolommen volgens [Meetblokken](meetblokken.md#envoy-blok).
 5. **Pin:** bereken de pin over `pin/cert.der` en vergelijk met `pin.txt`.
 
 !!! tip "Vectoren bijwerken"
-    In de referentie-implementaties controleert een test standaard dat de bestanden overeenkomen met wat de code nu maakt. Met de omgevingsvariabele `OBP_WRITE_VECTORS=1` schrijven de tests van het knooppunt (`cbor.json`, `records.json`, `ack/`, `ha/quarters.json`, en `pin/` als het certificaat nog niet bestaat) en de hosttests van de firmware (`fw/`) ze opnieuw. Een gewijzigde vector betekent een gewijzigd formaat: dat hoort bij een nieuwe versie van het protocol.
+    In de referentie-implementaties controleert een test standaard dat de bestanden overeenkomen met wat de code nu maakt. Met de omgevingsvariabele `OBP_WRITE_VECTORS=1` schrijven de tests van het knooppunt (`cbor.json`, `records.json`, `ack/`, `v1/records.json`, `ha/quarters.json`, en `pin/` als het certificaat nog niet bestaat) en de hosttests van de firmware (`fw/`) ze opnieuw. Een gewijzigde vector betekent een gewijzigd formaat: dat hoort bij een nieuwe versie van het protocol.

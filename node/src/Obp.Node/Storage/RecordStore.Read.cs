@@ -14,7 +14,7 @@ public sealed record QuarterDto(
     ulong PeriodStart,
     IReadOnlyDictionary<string, string> Sources,
     IReadOnlyDictionary<string, ChannelDto> Channels,
-    IReadOnlyDictionary<string, string> Blocks)
+    IReadOnlyDictionary<string, string> Blocks) : IReadItem
 {
     public string Kind => "q";
 }
@@ -36,7 +36,7 @@ public sealed record GapDto(
     ulong? SeqTo,
     ulong? TimeFrom,
     ulong? TimeTo,
-    string? Reason)
+    string? Reason) : IReadItem
 {
     public string Kind => "gap";
 }
@@ -59,7 +59,7 @@ public sealed partial class RecordStore
         limit = Math.Clamp(limit, 1, MaxPage);
         using var c = Open();
         using var q = Cmd(c, """
-            SELECT a.rx_id, r.bytes, r.received_at FROM arrivals a
+            SELECT a.rx_id, r.bytes, r.received_at, r.versie, r.status, r.kind, r.detail FROM arrivals a
             JOIN records r ON r.device_id = a.device_id AND r.epoch = a.epoch AND r.seq = a.seq
             WHERE a.device_id = $d AND a.rx_id > $a ORDER BY a.rx_id LIMIT $n
             """, ("$d", deviceId), ("$a", afterRx), ("$n", limit + 1));
@@ -78,7 +78,7 @@ public sealed partial class RecordStore
     {
         using var c = Open();
         using var q = Cmd(c, """
-            SELECT a.rx_id, r.bytes, r.received_at FROM records r
+            SELECT a.rx_id, r.bytes, r.received_at, r.versie, r.status, r.kind, r.detail FROM records r
             JOIN arrivals a ON a.device_id = r.device_id AND a.epoch = r.epoch AND a.seq = r.seq
             WHERE r.device_id = $d AND r.kind = 'q' AND r.period_start >= $f AND r.period_start < $t
             """, ("$d", deviceId), ("$f", from), ("$t", to));
@@ -87,14 +87,14 @@ public sealed partial class RecordStore
         // Gaten in SQL voorfilteren, zodat alleen de overlappende gat-records gedecodeerd worden. Bij tijdgaten staan
         // de grenzen (seconden) in gap_from/gap_to; bij seq-gaten volgen ze uit de buurkwartieren in gap_epoch.
         using var g = Cmd(c, """
-            SELECT rx_id, bytes, received_at FROM (
-              SELECT a.rx_id, r.bytes, r.received_at, r.gap_kind, r.gap_from, r.gap_to,
+            SELECT rx_id, bytes, received_at, versie, status, kind, detail FROM (
+              SELECT a.rx_id, r.bytes, r.received_at, r.versie, r.status, r.kind, r.detail, r.gap_kind, r.gap_from, r.gap_to,
                 CASE WHEN r.gap_kind = 'seq' THEN (
                   SELECT n.period_start FROM records n WHERE n.device_id = r.device_id AND n.epoch = r.gap_epoch
-                    AND n.kind = 'q' AND n.seq < r.gap_from ORDER BY n.seq DESC LIMIT 1) END AS voor,
+                    AND n.kind = 'q' AND n.period_start IS NOT NULL AND n.status IS NULL AND n.seq < r.gap_from ORDER BY n.seq DESC LIMIT 1) END AS voor,
                 CASE WHEN r.gap_kind = 'seq' THEN (
                   SELECT n.period_start FROM records n WHERE n.device_id = r.device_id AND n.epoch = r.gap_epoch
-                    AND n.kind = 'q' AND n.seq > r.gap_to ORDER BY n.seq ASC LIMIT 1) END AS na
+                    AND n.kind = 'q' AND n.period_start IS NOT NULL AND n.status IS NULL AND n.seq > r.gap_to ORDER BY n.seq ASC LIMIT 1) END AS na
               FROM records r
               JOIN arrivals a ON a.device_id = r.device_id AND a.epoch = r.epoch AND a.seq = r.seq
               WHERE r.device_id = $d AND r.kind = 'gap')
@@ -108,16 +108,18 @@ public sealed partial class RecordStore
             {
                 QuarterDto x => (long)x.PeriodStart,
                 GapDto x => x.TimeFrom is { } tf ? (long)tf : long.MinValue, // open begin: vooraan
+                QuarterV1Dto x => (long)x.PeriodStart,
+                InvalidRecordDto { PeriodStart: { } ps } => (long)ps,
                 _ => 0,
             })
-            .ThenBy(i => i switch { QuarterDto x => x.Epoch, GapDto x => x.Epoch, _ => 0u })
-            .ThenBy(i => i switch { QuarterDto x => x.Seq, GapDto x => x.Seq, _ => 0UL })
+            .ThenBy(i => ((IReadItem)i).Epoch)
+            .ThenBy(i => ((IReadItem)i).Seq)
             .ToList();
-        var next = sorted.Count == 0 ? 0 : sorted.Max(i => i switch { QuarterDto x => x.RxId, GapDto x => x.RxId, _ => 0 });
+        var next = sorted.Count == 0 ? 0 : sorted.Max(i => ((IReadItem)i).RxId);
         return new QuarterPage(StoreId, sorted, next, false);
     }
 
-    private readonly record struct Row(long RxId, byte[] Bytes, long ReceivedAt);
+    private readonly record struct Row(long RxId, byte[] Bytes, long ReceivedAt, long Versie, string? Status, string Kind, string? Detail);
 
     private static List<Row> ReadRows(SqliteCommand q)
     {
@@ -125,7 +127,8 @@ public sealed partial class RecordStore
         using var rd = q.ExecuteReader();
         while (rd.Read())
         {
-            rows.Add(new Row(rd.GetInt64(0), (byte[])rd[1], rd.GetInt64(2)));
+            rows.Add(new Row(rd.GetInt64(0), (byte[])rd[1], rd.GetInt64(2), rd.GetInt64(3), rd.IsDBNull(4) ? null : rd.GetString(4),
+                rd.GetString(5), rd.IsDBNull(6) ? null : rd.GetString(6)));
         }
 
         return rows;
@@ -133,6 +136,8 @@ public sealed partial class RecordStore
 
     private static object Map(SqliteConnection c, string deviceId, Row row)
     {
+        if (row.Versie != 0 || row.Status is not null) return MapV1(c, deviceId, row);
+
         // Opgeslagen records zijn bij ontvangst gevalideerd; een decodeerfout hier is een kapotte database.
         var r = RecordDecoder.Decode(row.Bytes).Record
                 ?? throw new InvalidDataException("opgeslagen record is niet meer te decoderen");
@@ -158,26 +163,30 @@ public sealed partial class RecordStore
                 blocks);
         }
 
-        if (r.GapKind == GapKind.Time)
+        return MapGap(c, deviceId, r.Epoch, r.Seq, row, r.GapKind!.Value, r.GapEpoch, r.GapFrom!.Value, r.GapTo!.Value, r.GapReason);
+    }
+
+    private static GapDto MapGap(SqliteConnection c, string deviceId, uint epoch, ulong seq, Row row, GapKind kind, uint? gapEpoch,
+        ulong from, ulong to, string? reason)
+    {
+        if (kind == GapKind.Time)
         {
-            return new GapDto(r.Epoch, r.Seq, row.RxId, row.ReceivedAt, "tijd", null, null, null,
-                r.GapFrom, r.GapTo, r.GapReason);
+            return new GapDto(epoch, seq, row.RxId, row.ReceivedAt, "tijd", null, null, null, from, to, reason);
         }
 
-        ulong? Neighbour(string sql, ulong seq)
+        ulong? Neighbour(string sql, ulong s)
         {
-            using var q = Cmd(c, sql, ("$d", deviceId), ("$e", (long)r.GapEpoch!.Value), ("$s", (long)seq));
+            using var q = Cmd(c, sql, ("$d", deviceId), ("$e", (long)gapEpoch!.Value), ("$s", (long)s));
             return q.ExecuteScalar() is long ps ? (ulong)ps : null;
         }
 
         var before = Neighbour(
-            "SELECT period_start FROM records WHERE device_id=$d AND epoch=$e AND kind='q' AND seq<$s ORDER BY seq DESC LIMIT 1",
-            r.GapFrom!.Value);
+            "SELECT period_start FROM records WHERE device_id=$d AND epoch=$e AND kind='q' AND period_start IS NOT NULL AND status IS NULL AND seq<$s ORDER BY seq DESC LIMIT 1",
+            from);
         var after = Neighbour(
-            "SELECT period_start FROM records WHERE device_id=$d AND epoch=$e AND kind='q' AND seq>$s ORDER BY seq ASC LIMIT 1",
-            r.GapTo!.Value);
-        return new GapDto(r.Epoch, r.Seq, row.RxId, row.ReceivedAt, "seq", r.GapEpoch!.Value, r.GapFrom, r.GapTo,
-            before + 900, after - 1, r.GapReason);
+            "SELECT period_start FROM records WHERE device_id=$d AND epoch=$e AND kind='q' AND period_start IS NOT NULL AND status IS NULL AND seq>$s ORDER BY seq ASC LIMIT 1",
+            to);
+        return new GapDto(epoch, seq, row.RxId, row.ReceivedAt, "seq", gapEpoch!.Value, from, to, before + 900, after - 1, reason);
     }
 
     public BlockStatus Block(byte[] hash)

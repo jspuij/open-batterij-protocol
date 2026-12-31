@@ -87,15 +87,118 @@ internal static class Schema
         CREATE INDEX IF NOT EXISTS arrivals_dev ON arrivals(device_id, rx_id);
         CREATE INDEX IF NOT EXISTS records_time ON records(device_id, period_start) WHERE kind = 'q';
 
+        CREATE TABLE IF NOT EXISTS beschrijvingen (
+            hash        BLOB    PRIMARY KEY,
+            device_id   TEXT    NOT NULL,
+            epoch       INTEGER NOT NULL,
+            seq         INTEGER NOT NULL,
+            bytes       BLOB    NOT NULL,
+            json        TEXT    NOT NULL,
+            received_at INTEGER NOT NULL
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS onbekend (
+            hash        BLOB    PRIMARY KEY,
+            device_id   TEXT    NOT NULL,
+            epoch       INTEGER NOT NULL,
+            seq         INTEGER NOT NULL,
+            versie      INTEGER NOT NULL,
+            soort       TEXT    NOT NULL,
+            received_at INTEGER NOT NULL
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS onbekend_dev ON onbekend(device_id, epoch, seq);
+
+        CREATE TABLE IF NOT EXISTS installaties (
+            id          TEXT    PRIMARY KEY,
+            aangemaakt  INTEGER NOT NULL
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS installatie_versies (
+            installatie_id TEXT    NOT NULL,
+            versie         INTEGER NOT NULL,
+            hash           BLOB    NOT NULL,
+            cbor           BLOB    NOT NULL,
+            geldig_vanaf   INTEGER NOT NULL,
+            aangemaakt     INTEGER NOT NULL,
+            verbintenis    BLOB,
+            PRIMARY KEY (installatie_id, versie)
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS registratie (
+            installatie_id TEXT    NOT NULL,
+            versie         INTEGER NOT NULL,
+            hash           BLOB    NOT NULL,
+            cbor           BLOB    NOT NULL,
+            geldig_vanaf   INTEGER NOT NULL,
+            aangemaakt     INTEGER NOT NULL,
+            verbintenis    BLOB,
+            PRIMARY KEY (installatie_id, versie)
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS apparaat_installatie (
+            device_id      TEXT    PRIMARY KEY,
+            installatie_id TEXT    NOT NULL,
+            aangemaakt     INTEGER NOT NULL
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS apparaat_installatie_inst ON apparaat_installatie(installatie_id);
+
+        CREATE TABLE IF NOT EXISTS installatie_kwartieren (
+            installatie_id TEXT    NOT NULL,
+            period_start   INTEGER NOT NULL,
+            bibliotheek    TEXT    NOT NULL,
+            combinator     TEXT    NOT NULL,
+            eta_versie     TEXT    NOT NULL,
+            geldig         INTEGER NOT NULL,
+            reden          TEXT,
+            json           TEXT    NOT NULL,
+            toestand       TEXT    NOT NULL,
+            aangemaakt     INTEGER NOT NULL,
+            PRIMARY KEY (installatie_id, period_start)
+        ) WITHOUT ROWID;
+
         {AppendOnly("records")}
         {AppendOnly("arrivals")}
         {AppendOnly("rejected")}
         {AppendOnly("blocks")}
         {AppendOnly("block_refs")}
         {AppendOnly("block_lost")}
+        {AppendOnly("beschrijvingen")}
+        {AppendOnly("onbekend")}
+        {AppendOnly("installaties")}
+        {AppendOnly("installatie_versies")}
+        {AppendOnly("registratie")}
+        {AppendOnly("apparaat_installatie")}
+        {AppendOnly("installatie_kwartieren")}
         """;
 
-    public const int Version = 1;
+    /// <summary>
+    /// De tabel <c>records</c> vanaf schemaversie 2: ook <c>d</c> en <c>onbekend</c> als soort, plus versie, status
+    /// (<c>ongeldig</c> of null), detail en de hash van de geldende beschrijving (v1-<c>q</c>).
+    /// </summary>
+    private const string RecordsV2 = """
+        CREATE TABLE records_v2 (
+            device_id    TEXT    NOT NULL,
+            epoch        INTEGER NOT NULL,
+            seq          INTEGER NOT NULL,
+            kind         TEXT    NOT NULL CHECK (kind IN ('q','gap','d','onbekend')),
+            period_start INTEGER,
+            hash         BLOB    NOT NULL UNIQUE,
+            prev_hash    BLOB    NOT NULL,
+            gap_kind     TEXT,
+            gap_epoch    INTEGER,
+            gap_from     INTEGER,
+            gap_to       INTEGER,
+            bytes        BLOB    NOT NULL,
+            received_at  INTEGER NOT NULL,
+            versie       INTEGER NOT NULL DEFAULT 0,
+            status       TEXT    CHECK (status IS NULL OR status = 'ongeldig'),
+            detail       TEXT,
+            d_hash       BLOB,
+            PRIMARY KEY (device_id, epoch, seq)
+        ) WITHOUT ROWID;
+        """;
+
+    public const int Version = 3;
 
     /// <summary>
     /// Maakt het schema aan en migreert een bestaande database naar <see cref="Version"/>.
@@ -122,6 +225,35 @@ internal static class Schema
                 ORDER BY r.received_at, r.device_id, r.epoch, r.seq
                 """);
             Exec(c, "PRAGMA user_version = 1");
+        }
+
+        if (version < 2)
+        {
+            // v2: v1-records naast v0. SQLite kan een CHECK niet wijzigen, dus records wordt opnieuw opgebouwd
+            // (zelfde rijen, zelfde bytes; de triggers en indexen worden hieronder opnieuw aangemaakt). DROP TABLE
+            // start geen DELETE-triggers.
+            if (Convert.ToInt32(Scalar(c, "SELECT COUNT(*) FROM pragma_table_info('records') WHERE name = 'versie'")) == 0)
+            {
+                Exec(c, RecordsV2);
+                Exec(c, """
+                    INSERT INTO records_v2(device_id, epoch, seq, kind, period_start, hash, prev_hash, gap_kind, gap_epoch,
+                                           gap_from, gap_to, bytes, received_at)
+                    SELECT device_id, epoch, seq, kind, period_start, hash, prev_hash, gap_kind, gap_epoch,
+                           gap_from, gap_to, bytes, received_at FROM records
+                    """);
+                Exec(c, "DROP TABLE records");
+                Exec(c, "ALTER TABLE records_v2 RENAME TO records");
+                Exec(c, Sql);
+            }
+
+            Exec(c, "PRAGMA user_version = 2");
+        }
+
+        if (version < 3)
+        {
+            // v3: installaties, beschrijvings- en registratieversies, koppelingen en definitieve kwartieren. Alleen nieuwe
+            // tabellen (hierboven met CREATE TABLE IF NOT EXISTS aangemaakt); bestaande rijen blijven onaangeroerd.
+            Exec(c, "PRAGMA user_version = 3");
         }
 
         using (var cmd = c.CreateCommand())

@@ -32,7 +32,7 @@ Elk record, van welke soort ook, heeft deze velden.
 
 | Sleutel | Naam | CBOR-type | Regel |
 |---|---|---|---|
-| 0 | `versie` | uint | Altijd `0`. Een andere uint: tijdelijk geweigerd met `versie-onbekend` (zie [Validatie](#validatie-door-het-knooppunt)). Geen uint: `schema`. |
+| 0 | `versie` | uint | Altijd `0` op deze pagina. Versie `1` staat op [Records v1](records-v1.md). Geen uint: `schema`. |
 | 1 | `soort` | tekst | `"q"` (kwartier) of `"gap"` (gat). |
 | 2 | `device_id` | tekst | `"obp-"` + precies 12 hex-cijfers in **kleine letters** (het wifi-STA-MAC-adres). Patroon `^obp-[0-9a-f]{12}$`. |
 | 3 | `stream_epoch` | uint | 1 … 4294967295 (32 bits). 0 is ongeldig: `schema`. |
@@ -116,7 +116,7 @@ De firmware gebruikt de wandklok na de eerste geslaagde SNTP-synchronisatie. Zon
 
 Het knooppunt controleert elk record in deze volgorde. De eerste fout bepaalt de weigering.
 
-0. Begint het record met een map waarvan het eerste paar `0: n` is met `n` een uint ≠ 0, dan volgt meteen de **tijdelijke** weigering `versie-onbekend`, zonder verdere controle. Een nieuwere versie mag sleutels, typen of CBOR gebruiken die versie 0 verbiedt; het meetkastje houdt zo'n record vast tot het knooppunt is bijgewerkt.
+0. Begint het record met een map waarvan het eerste paar `0: n` is met `n` een uint ≠ 0, dan volgt het record de regels van [Records v1](records-v1.md#verwerking-door-het-knooppunt): versie 1 wordt gecontroleerd, een hogere versie alleen op envelop en CBOR-regels (en dan opgeslagen als `opgeslagen-onbekend`). Een knooppunt van vóór v1 gaf hier de **tijdelijke** weigering `versie-onbekend`.
 1. CBOR is canoniek en bevat alleen toegestane typen → anders `niet-canoniek` (sortering, codering, indefinite lengths, gemengde sleuteltypes, extra bytes, ongeldige UTF-8) of `schema` (floats, tags, booleans, te diep).
 2. Bovenste waarde is een map met alleen uint-sleutels.
 3. Versie is de uint `0` (een andere uint is al bij stap 0 afgevangen), soort is `"q"` of `"gap"`.

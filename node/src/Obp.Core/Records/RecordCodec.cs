@@ -308,6 +308,10 @@ public sealed record DecodeResult(ObpRecord? Record, byte[] Hash, RejectReason? 
     public bool Temporary => Reason == RejectReason.VersieOnbekend;
 }
 
+/// <summary>
+/// Decoder voor contract v0. Het knooppunt gebruikt <see cref="ObpDecoder"/>, dat versie 0 hierheen doorstuurt; dit
+/// gedrag (inclusief de tijdelijke weigering <c>versie-onbekend</c> voor andere versies) blijft ongewijzigd.
+/// </summary>
 public static class RecordDecoder
 {
     /// <summary>Decodeert en valideert één record. De hash is altijd SHA-256 over de invoerbytes.</summary>
@@ -336,7 +340,7 @@ public static class RecordDecoder
     /// De recordversie als de bytes beginnen met een map waarvan het eerste paar <c>0: uint</c> is (in canonieke CBOR
     /// staat sleutel 0 altijd vooraan); anders null. Leest soepel en kijkt niet verder dan dat ene paar.
     /// </summary>
-    private static ulong? PeekVersion(ReadOnlyMemory<byte> bytes)
+    internal static ulong? PeekVersion(ReadOnlyMemory<byte> bytes)
     {
         try
         {

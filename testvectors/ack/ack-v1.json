@@ -1,0 +1,35 @@
+{
+  "note": "echt antwoord van POST /v1/records met de sleutels 3 (knooppunttijd) en 4 (bijzonderheden); V1NodeTests.Ack_v1_vector_for_firmware",
+  "items": [
+    {
+      "epoch": 21,
+      "seq": 1
+    },
+    {
+      "epoch": 21,
+      "seq": 99
+    },
+    {
+      "epoch": 21,
+      "seq": 2
+    },
+    {
+      "epoch": 21,
+      "seq": 3
+    },
+    {
+      "epoch": 22,
+      "seq": 1
+    }
+  ],
+  "expected": [
+    "stored",
+    "handled",
+    "stored",
+    "pending",
+    "stored"
+  ],
+  "watermark_index": 2,
+  "node_time_ms": 1798797600000,
+  "response": "a500828315010283160101018184f6f66d6e6965742d63616e6f6e69656b010281841503756b776172746965722d6e6965742d766f6f7262696a0303811b000001a2d0b125000482841502736f706765736c6167656e2d6f6e67656c64696702841601736f706765736c6167656e2d6f6e62656b656e6404"
+}

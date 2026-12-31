@@ -117,30 +117,33 @@ public static class DeviceSummaries
             // een verkeerde tijd ze niet vastzet. Kanalen zijn de vereniging over ChannelWindow vóór het nieuwste kwartier,
             // zodat een kanaal dat in één kwartier ontbreekt niet verdwijnt.
             var maxPs = (store.UtcNow + RecordStore.ClockSkew).ToUnixTimeSeconds() - 900;
-            ObpRecord? newest = null;
+            // Ongeldige v1-kwartieren (status 'ongeldig') tellen niet mee; v0-records hebben altijd status null.
+            Decoded? newest = null;
             long newestPs = 0;
             using (var q = Cmd(c, """
-                       SELECT bytes, period_start FROM records WHERE device_id = $d AND kind = 'q' AND period_start <= $m
+                       SELECT bytes, period_start FROM records WHERE device_id = $d AND kind = 'q' AND status IS NULL
+                         AND period_start <= $m
                        ORDER BY period_start DESC, received_at DESC LIMIT 1
                        """, dev))
             {
                 q.Parameters.AddWithValue("$m", maxPs);
                 using var rd = q.ExecuteReader();
-                if (rd.Read()) (newest, newestPs) = (RecordDecoder.Decode((byte[])rd[0]).Record, rd.GetInt64(1));
+                if (rd.Read()) (newest, newestPs) = (ObpDecoder.Decode((byte[])rd[0]), rd.GetInt64(1));
             }
 
             var channels = new SortedSet<string>(StringComparer.Ordinal);
             if (newest is not null)
             {
                 using var q = Cmd(c, """
-                    SELECT bytes FROM records WHERE device_id = $d AND kind = 'q' AND period_start <= $m AND period_start > $v
+                    SELECT bytes FROM records WHERE device_id = $d AND kind = 'q' AND status IS NULL
+                      AND period_start <= $m AND period_start > $v
                     """, dev);
                 q.Parameters.AddWithValue("$m", maxPs);
                 q.Parameters.AddWithValue("$v", newestPs - (long)ChannelWindow.TotalSeconds);
                 using var rd = q.ExecuteReader();
                 while (rd.Read())
                 {
-                    foreach (var ch in RecordDecoder.Decode((byte[])rd[0]).Record?.Channels?.Keys ?? []) channels.Add(ch);
+                    foreach (var ch in ChannelNames(c, ObpDecoder.Decode((byte[])rd[0]))) channels.Add(ch);
                 }
             }
 
@@ -158,7 +161,7 @@ public static class DeviceSummaries
                 lastRx,
                 chain,
                 epochSummaries.Sum(e => e.GapRecords),
-                newest?.Firmware,
+                Firmware(c, newest),
                 channels.ToList(),
                 Count("SELECT COUNT(*) FROM rejected WHERE device_id = $d"),
                 blocks,
@@ -166,6 +169,23 @@ public static class DeviceSummaries
         }
 
         return new DevicesResponse(store.StoreId, result);
+    }
+
+    /// <summary>v0: firmware uit het record. v1: firmware uit de geldende beschrijving (als het knooppunt die heeft).</summary>
+    private static string? Firmware(SqliteConnection c, Decoded? d) =>
+        d?.V0?.Firmware
+        ?? (d?.V1?.Quarter is { } q ? RecordStore.DescriptionOn(c, q.DescriptionHash)?.Device.Firmware : null);
+
+    /// <summary>v0: kanaalnamen. v1: het label uit de beschrijving, anders het kanaal-id.</summary>
+    private static IEnumerable<string> ChannelNames(SqliteConnection c, Decoded d)
+    {
+        if (d.V0?.Channels is { } v0) return v0.Keys;
+        if (d.V1?.Quarter is not { } q) return [];
+        var desc = RecordStore.DescriptionOn(c, q.DescriptionHash);
+        return q.Channels.Keys.Select(id =>
+            desc is not null && desc.Channels.TryGetValue(id, out var info) && !string.IsNullOrEmpty(info.Label)
+                ? info.Label
+                : id.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static SqliteCommand Cmd(SqliteConnection c, string sql, string dev)

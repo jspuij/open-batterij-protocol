@@ -1,0 +1,20 @@
+{
+  "versie": "2026-12-31.2",
+  "toelichting": "η-tabel voor AC-gekoppelde accu's (OBP v1-ontwerp §8.3). eta = rendement net → accu → net (AC in, AC uit; wordt toegepast op de bijschrijving in de pot). eta_d = ontlaadrendement opgeslagen energie → AC (wordt toegepast op de SoC-cap). DC-gekoppelde accu's gebruiken altijd 1 en 1. Een waarde null betekent: nog niet uit een datasheet gehaald; dan geldt de terugval. V14 kan een waarde verlagen, nooit verhogen. Sleutels in kleine letters; model '*' geldt voor alle modellen van een merk zonder eigen regel.",
+  "terugval": { "eta": 0.85, "eta_d": 0.92, "bron": "OBP v1-ontwerp §8.3 (onbekend merk)" },
+  "merken": [
+    {
+      "merk": "tesla", "model": "powerwall-2", "eta": null, "eta_d": null,
+      "bron": "datasheet Tesla Powerwall 2 AC noemt een round-trip efficiency van 90 %, maar die waarde is nog niet nagelezen in de actuele datasheet; tot dan geldt de terugval (review K3).",
+      "zekerheid": "onbekend"
+    },
+    { "merk": "tesla", "model": "powerwall-3", "eta": null, "eta_d": null, "bron": "TODO datasheet", "zekerheid": "onbekend" },
+    { "merk": "growatt", "model": "*", "eta": null, "eta_d": null, "bron": "TODO datasheet (AC-gekoppelde modellen; hybride met DC-accu gebruikt 1/1)", "zekerheid": "onbekend" },
+    { "merk": "victron", "model": "*", "eta": null, "eta_d": null, "bron": "TODO datasheet (afhankelijk van omvormer + accu; per combinatie)", "zekerheid": "onbekend" },
+    { "merk": "huawei", "model": "*", "eta": null, "eta_d": null, "bron": "TODO datasheet", "zekerheid": "onbekend" },
+    { "merk": "solaredge", "model": "*", "eta": null, "eta_d": null, "bron": "TODO datasheet", "zekerheid": "onbekend" },
+    { "merk": "zendure", "model": "*", "eta": null, "eta_d": null, "bron": "TODO datasheet", "zekerheid": "onbekend" },
+    { "merk": "marstek", "model": "*", "eta": null, "eta_d": null, "bron": "TODO datasheet", "zekerheid": "onbekend" },
+    { "merk": "sessy", "model": "*", "eta": null, "eta_d": null, "bron": "TODO datasheet", "zekerheid": "onbekend" }
+  ]
+}

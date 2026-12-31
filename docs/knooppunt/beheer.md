@@ -141,6 +141,27 @@ runuser -u obp -- sqlite3 -header -column /var/lib/obp/obp.db "
   FROM rejected ORDER BY id DESC LIMIT 20;"
 ```
 
+### Installaties bekijken
+
+Heb je [installaties](configuratie.md#installaties) ingericht, dan zegt `GET /v1/installaties/{id}/kwartieren` per kwartier of het geldig is en waarom niet. Een snelle telling van de laatste dag:
+
+```sh
+VAN=$(( $(date +%s) - 86400 )); TOT=$(date +%s)
+curl -sfk --pinnedpubkey "$PIN" -H "Authorization: Bearer $TOKEN" \
+     "https://obp.example.net:8443/v1/installaties/thuis/kwartieren?van=$VAN&tot=$TOT" |
+jq -r '.totaal, ([.kwartieren[] | select(.geldig | not) | .reden] | group_by(.) | map({(.[0]): length}) | add)'
+```
+
+| Reden | Betekenis | Actie |
+|---|---|---|
+| `ontbreekt` | Een kritiek apparaat leverde (nog) niets voor dit kwartier. Voorlopig: het knooppunt wacht nog (`wacht_op`). Definitief: te laat. | Kijk naar `last_received_at` van dat apparaat in `/v1/devices`. |
+| `config` | Beschrijving, registratie en apparaatbeschrijving passen niet bij elkaar (zie `details`). | Nieuwe versie van de beschrijving of registratie met een latere `geldig_vanaf`. |
+| `klok` | De klokonzekerheid van een apparaat is groter dan `klok_max` (2 s), of er is geen klokmeting. | NTP op het meetapparaat controleren. |
+| `conflict` | Een apparaat heeft voor dit kwartier records in twee epochs. | Meestal een herstart met een verkeerd teruggezette ring; onderzoeken. |
+| `wissel` | Eerste kwartier na een kritieke wijziging van beschrijving of registratie. | Geen; verwacht. |
+
+Een definitief kwartier verandert nooit meer. Een verkeerde beschrijving herstel je alleen voor de toekomst.
+
 !!! info "Gepland"
     Een apart health-endpoint, metrics (bijvoorbeeld Prometheus) en een webpagina met de status zijn er nog niet.
 
@@ -158,6 +179,8 @@ runuser -u obp -- sqlite3 -header -column /var/lib/obp/obp.db "
     ```
 
 4. **Controleren** dat `obp-pin` dezelfde pin toont en dat `GET /v1/devices` werkt.
+
+Schemaversie 3 (installaties) voegt alleen tabellen toe; bestaande records, tokens en de lees-API blijven precies gelijk. Een knooppunt van vóór versie 3 kan zo'n database nog gewoon gebruiken, maar ziet de installaties niet.
 
 Schemamigraties draaien automatisch zodra het knooppunt de database na de start voor het eerst opent (bij het eerste verzoek), in één transactie; zie [Migraties](opslag.md#migraties). Mislukt een migratie, dan wordt niets gewijzigd en geven verzoeken een serverfout (500) met de oorzaak in de log. Het huidige schema zie je met:
 

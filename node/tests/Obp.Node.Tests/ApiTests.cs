@@ -95,7 +95,12 @@ public sealed class ApiTests : IDisposable
         var k = Keten(3, start: 10 * 3600 - 900);   // seq 1 is voorbij, seq 2 en 3 nog niet
         var resp = await Client(_token).PostAsync("/v1/records", Batch([k[0], new byte[] { 0xff }, k[1], k[2]]));
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        var full = await resp.Content.ReadAsByteArrayAsync();
+
+        // ack.json bevat sleutels 0–2 van het antwoord, ongewijzigd sinds v0. Het volledige antwoord (met de later
+        // toegevoegde sleutels 3 en 4) staat in ack-v1.json (Ack_v1_vector_for_firmware).
+        var bytes = AckKeys(full, maxKey: 2);
+        Assert.Equal(full, AckKeys(full, maxKey: uint.MaxValue));
 
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, ".git"))) dir = dir.Parent;
@@ -118,6 +123,32 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(json, File.ReadAllText(path));
     }
 
+    /// <summary>Codeert het ack opnieuw met alleen de sleutels ≤ <paramref name="maxKey"/> (canoniek, waarden ongewijzigd).</summary>
+    private static byte[] AckKeys(byte[] ack, uint maxKey)
+    {
+        var r = new CborReader(ack, CborConformanceMode.Canonical);
+        var kept = new List<(uint Key, ReadOnlyMemory<byte> Value)>();
+        var n = r.ReadStartMap();
+        for (var i = 0; i < n; i++)
+        {
+            var key = r.ReadUInt32();
+            var value = r.ReadEncodedValue();
+            if (key <= maxKey) kept.Add((key, value));
+        }
+
+        r.ReadEndMap();
+        var w = new CborWriter(CborConformanceMode.Canonical);
+        w.WriteStartMap(kept.Count);
+        foreach (var (key, value) in kept)
+        {
+            w.WriteUInt32(key);
+            w.WriteEncodedValue(value.Span);
+        }
+
+        w.WriteEndMap();
+        return w.Encode();
+    }
+
     private static ByteArrayContent Batch(IEnumerable<byte[]> records)
     {
         var w = new CborWriter(CborConformanceMode.Canonical);
@@ -131,7 +162,14 @@ public sealed class ApiTests : IDisposable
     }
 
     private sealed record Ack(List<(uint, ulong, ulong)> Ranges, List<(uint?, ulong?, string, int)> Handled,
-        List<(uint?, ulong?, string, int)> Later);
+        List<(uint?, ulong?, string, int)> Later)
+    {
+        /// <summary>Sleutel 3: tijd van het knooppunt (ms).</summary>
+        public ulong? NodeTimeMs { get; set; }
+
+        /// <summary>Sleutel 4: bijzonderheden bij opgeslagen records.</summary>
+        public List<(uint, ulong, string, int)> Notes { get; } = [];
+    }
 
     private static async Task<Ack> ReadAck(HttpResponseMessage resp)
     {
@@ -143,6 +181,28 @@ public sealed class ApiTests : IDisposable
         for (var i = 0; i < n; i++)
         {
             var key = r.ReadUInt32();
+            if (key == 3)
+            {
+                Assert.Equal(1, r.ReadStartArray());
+                ack.NodeTimeMs = r.ReadUInt64();
+                r.ReadEndArray();
+                continue;
+            }
+
+            if (key == 4)
+            {
+                var m = r.ReadStartArray();
+                for (var j = 0; j < m; j++)
+                {
+                    Assert.Equal(4, r.ReadStartArray());
+                    ack.Notes.Add((r.ReadUInt32(), r.ReadUInt64(), r.ReadTextString(), r.ReadInt32()));
+                    r.ReadEndArray();
+                }
+
+                r.ReadEndArray();
+                continue;
+            }
+
             var len = r.ReadStartArray();
             for (var j = 0; j < len; j++)
             {
@@ -209,19 +269,28 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Onbekende_recordversie_komt_in_later_zonder_epoch_en_seq()
+    public async Task Onbekende_recordversie_wordt_opgeslagen_en_bevestigd_met_bijzonderheid()
     {
-        // Een nieuwere firmware stuurt versie 1 tussen twee gewone records: het knooppunt bewaart het niet en weigert
-        // het niet definitief, zodat het meetkastje het vasthoudt tot het knooppunt is bijgewerkt.
+        // Vanaf v1 kent het knooppunt versie 1. Een hogere versie met een geldige envelop wordt opgeslagen (tabel onbekend),
+        // staat in de bereiken van sleutel 0, en krijgt in sleutel 4 de bijzonderheid opgeslagen-onbekend.
+        // (Tot en met v0 gaf het knooppunt hier later/versie-onbekend.)
+        // De versie wisselt alleen bij een nieuwe epoch: het record van versie 2 begint epoch Ep + 1.
         var k = Keten(2);
-        var v1 = (Obp.Core.Cbor.CMap)RecordCodec.ToNode(RecordDecoder.Decode(Keten(3)[2]).Record!);
-        var nieuw = Obp.Core.Cbor.CborTree.Write(new Obp.Core.Cbor.CMap(v1.Entries
-            .Select(e => ((Obp.Core.Cbor.CUInt)e.Key).Value == 0 ? new(e.Key, new Obp.Core.Cbor.CUInt(1)) : e).ToList()));
-        var ack = await ReadAck(await Client(_token).PostAsync("/v1/records", Batch([k[0], nieuw, k[1]])));
+        var v0 = (Obp.Core.Cbor.CMap)RecordCodec.ToNode(RecordDecoder.Decode(Keten(1)[0]).Record!);
+        var nieuw = Obp.Core.Cbor.CborTree.Write(new Obp.Core.Cbor.CMap(v0.Entries
+            .Select(e => ((Obp.Core.Cbor.CUInt)e.Key).Value switch
+            {
+                0 => new(e.Key, new Obp.Core.Cbor.CUInt(2)),
+                3 => new KeyValuePair<Obp.Core.Cbor.CborNode, Obp.Core.Cbor.CborNode>(e.Key, new Obp.Core.Cbor.CUInt(Ep + 1)),
+                _ => e,
+            }).ToList()));
+        var ack = await ReadAck(await Client(_token).PostAsync("/v1/records", Batch([k[0], k[1], nieuw])));
 
-        Assert.Equal([(Ep, 1UL, 2UL)], ack.Ranges);
+        Assert.Equal([(Ep, 1UL, 2UL), (Ep + 1, 1UL, 1UL)], ack.Ranges);
         Assert.Empty(ack.Handled);
-        Assert.Equal([(null, null, "versie-onbekend", 1)], ack.Later);
+        Assert.Empty(ack.Later);
+        Assert.Equal([(Ep + 1, 1UL, "opgeslagen-onbekend", 2)], ack.Notes);
+        Assert.Equal((ulong)_clock.GetUtcNow().ToUnixTimeMilliseconds(), ack.NodeTimeMs);
         Assert.Equal(0, _factory.Services.GetRequiredService<RecordStore>().RejectedCount(Dev));
     }
 

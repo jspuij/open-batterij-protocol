@@ -54,6 +54,8 @@ nav:
   - Protocol:
       - Overzicht: protocol/index.md
       - Kwartierrecords: protocol/records.md
+      - Records v1: protocol/records-v1.md
+      - Installatiebeschrijving: protocol/installatie.md
       - Keten, epochs en gaten: protocol/keten.md
       - Kanalen en statussen: protocol/kanalen.md
       - Meetblokken: protocol/meetblokken.md
@@ -64,6 +66,7 @@ nav:
       - PV-bovengrens: rekenregels/pv-bovengrens.md
       - Validatie en zekerheid: rekenregels/validatie.md
       - Maandmethode ter vergelijking: rekenregels/maandmethode.md
+      - Rekenregels v1: rekenregels/v1.md
   - Knooppunt:
       - Overzicht: knooppunt/index.md
       - Installatie: knooppunt/installatie.md

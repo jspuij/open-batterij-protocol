@@ -45,9 +45,9 @@ Zie ook de [woordenlijst](../woordenlijst.md).
 
 ## Versiebeheer
 
-- Sleutel 0 van elk record is de versie. Het knooppunt accepteert alleen versie `0`. Een andere versie weigert het **tijdelijk** met `versie-onbekend`: het meetkastje houdt het record vast tot het knooppunt is bijgewerkt, zodat nieuwere firmware tegen een ouder knooppunt geen data verliest. Een versie die geen uint is, geeft `schema`.
+- Sleutel 0 van elk record is de versie. Het knooppunt accepteert versie `0` (deze pagina's) en versie `1` ([Records v1](records-v1.md)). Vanaf v1 zijn de envelop (sleutels 0–5) en de CBOR-regels bevroren: een record van een **hogere** versie met een geldige envelop wordt opgeslagen en bevestigd met de bijzonderheid `opgeslagen-onbekend`, en verwerkt na een upgrade van het knooppunt. (Een knooppunt van vóór v1 weigerde elke versie ≠ 0 tijdelijk met `versie-onbekend`.) Een versie die geen uint is, geeft `schema`.
 - Het meetblok heeft eveneens een versieveld (sleutel 0, waarde `0`).
-- Sleutels 15–19 zijn **gereserveerd** voor mijlpaal 2 (P1 en omvormer). Het knooppunt kent ze al, controleert hun type en bewaart ze ongewijzigd. Andere onbekende sleutels worden geweigerd. Een uitbreiding met nieuwe sleutels vereist dus een nieuwe knooppuntversie; een wijziging van bestaande betekenis vereist een nieuwe recordversie.
+- Sleutels 15–19 zijn in v0 **gereserveerd** voor mijlpaal 2 (P1 en omvormer). Het knooppunt kent ze al, controleert hun type en bewaart ze ongewijzigd. Andere onbekende sleutels worden in v0 geweigerd. In v1 geldt must-ignore, met extensiesleutels vanaf 64 en sleutel 63 voor vrije velden; zie [Records v1](records-v1.md#uitbreidbaarheid).
 
 ## Wat er nog niet in v0.1 zit
 

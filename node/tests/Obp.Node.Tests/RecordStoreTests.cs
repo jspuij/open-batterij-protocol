@@ -117,19 +117,21 @@ public sealed class RecordStoreTests : IDisposable
     }
 
     [Fact]
-    public void Onbekende_recordversie_is_tijdelijk_en_wordt_niet_bewaard()
+    public void Onbekende_recordversie_wordt_opgeslagen_als_onbekend()
     {
+        // Tot en met v0 was een andere versie tijdelijk (later/versie-onbekend). Vanaf v1: envelop controleren,
+        // opslaan en bevestigen (ontwerp §4); versie 1 is nu bekend, dus de test gebruikt versie 2.
         var node = (Obp.Core.Cbor.CMap)RecordCodec.ToNode(RecordDecoder.Decode(Keten(1)[0]).Record!);
-        var v1 = Obp.Core.Cbor.CborTree.Write(new Obp.Core.Cbor.CMap(node.Entries
-            .Select(e => ((Obp.Core.Cbor.CUInt)e.Key).Value == 0 ? new(e.Key, new Obp.Core.Cbor.CUInt(1)) : e).ToList()));
+        var v2 = Obp.Core.Cbor.CborTree.Write(new Obp.Core.Cbor.CMap(node.Entries
+            .Select(e => ((Obp.Core.Cbor.CUInt)e.Key).Value == 0 ? new(e.Key, new Obp.Core.Cbor.CUInt(2)) : e).ToList()));
 
-        var r = Assert.IsType<StoreOutcome.Later>(_store.Store(Dev, v1));
+        var r = Assert.IsType<StoreOutcome.Stored>(_store.Store(Dev, v2));
 
-        Assert.Equal("versie-onbekend", r.Reason);
-        Assert.Null(r.Epoch);
-        Assert.Null(r.Seq);
+        Assert.Equal(StoreOutcome.OpgeslagenOnbekend, r.Marker);
+        Assert.Equal((Ep, 1UL), (r.Epoch, r.Seq));
         Assert.Equal(0, _store.RejectedCount(Dev));
-        Assert.False(_store.HasDevice(Dev));
+        Assert.True(_store.HasDevice(Dev));
+        Assert.Equal([(Ep, 1UL, 1UL)], _store.Ranges(Dev, [Ep]));
     }
 
     [Fact]

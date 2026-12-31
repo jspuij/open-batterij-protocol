@@ -51,15 +51,16 @@ public sealed class TokenStore
 
     /// <summary>
     /// Maakt een nieuw token en geeft het (eenmalig) terug. Een apparaattoken moet een geldig device_id hebben
-    /// (<c>obp-</c> plus 12 hex-tekens in kleine letters); anders weigert het knooppunt elk record als <c>ander-apparaat</c>.
+    /// (<c>obp-</c> plus 12 hex-tekens in kleine letters, of de v1-vorm <c>soort:id</c>); anders weigert het knooppunt elk record als <c>ander-apparaat</c>.
     /// </summary>
     /// <exception cref="ArgumentException">Ongeldig device_id bij een apparaattoken.</exception>
     public string Create(string name, Role role)
     {
-        if (role == Role.Device && !Obp.Core.Records.RecordCodec.IsValidDeviceId(name))
+        if (role == Role.Device && !Obp.Core.Records.V1.RecordCodecV1.IsValidDeviceId(name))
         {
             throw new ArgumentException(
-                $"'{name}' is geen geldig device_id: verwacht 'obp-' plus 12 hex-tekens in kleine letters, bijvoorbeeld obp-0123456789ab",
+                $"'{name}' is geen geldig device_id: verwacht 'obp-' plus 12 hex-tekens in kleine letters (obp-0123456789ab) " +
+                "of de v1-vorm soort:id (esp32:0123456789ab)",
                 nameof(name));
         }
 

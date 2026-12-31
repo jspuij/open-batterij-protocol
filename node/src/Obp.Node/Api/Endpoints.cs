@@ -18,6 +18,10 @@ public static class Endpoints
         app.MapPost("/v1/blocks/lost", PostLost);
         app.MapGet("/v1/devices", GetDevices);
         app.MapGet("/v1/devices/{id}/quarters", GetQuarters);
+        app.MapGet("/v1/devices/{id}/records/{epoch}/{seq}", GetRecord);
+        app.MapGet("/v1/beschrijvingen/{hash}", GetDescription);
+        app.MapGet("/v1/tijd", GetTime);
+        app.MapInstallaties();
     }
 
     /// <summary>JSON van de leesinterface: snake_case; sleutels van maps (kanaal- en bronnamen) blijven letterlijk.</summary>
@@ -75,7 +79,8 @@ public static class Endpoints
         return ms.ToArray();
     }
 
-    private static async Task<IResult> PostRecords(HttpContext ctx, TokenStore tokens, RecordStore store, CancellationToken ct)
+    private static async Task<IResult> PostRecords(HttpContext ctx, TokenStore tokens, RecordStore store, TimeProvider clock,
+        CancellationToken ct)
     {
         if (Writer(ctx, tokens, out var dev) is { } denied) return denied;
 
@@ -106,12 +111,14 @@ public static class Endpoints
         var epochs = new HashSet<uint>();
         var handled = new List<(uint? Epoch, ulong? Seq, string Reason, int Index)>();
         var later = new List<(uint? Epoch, ulong? Seq, string Reason, int Index)>();
+        var notes = new List<(uint Epoch, ulong Seq, string Marker, int Index)>();
         for (var i = 0; i < records.Count; i++)
         {
             switch (store.Store(dev, records[i]))
             {
                 case StoreOutcome.Stored s:
                     epochs.Add(s.Epoch);
+                    if (s.Marker is { } marker) notes.Add((s.Epoch, s.Seq, marker, i));
                     break;
                 case StoreOutcome.Final f:
                     if (f.Epoch is { } fe && f.Reason != "ander-apparaat") epochs.Add(fe);
@@ -124,8 +131,10 @@ public static class Endpoints
             }
         }
 
+        // Sleutels 3 en 4 zijn toegevoegd na v0. De v0-firmware (obp_ack.c) slaat onbekende sleutels over zolang hun
+        // waarde een array is; beide zijn daarom arrays.
         var w = new CborWriter(CborConformanceMode.Canonical);
-        w.WriteStartMap(3);
+        w.WriteStartMap(5);
         w.WriteUInt32(0);
         var ranges = store.Ranges(dev, epochs);
         w.WriteStartArray(ranges.Count);
@@ -161,6 +170,23 @@ public static class Endpoints
             if (e is { } ev) w.WriteUInt32(ev); else w.WriteNull();
             if (s is { } sv) w.WriteUInt64(sv); else w.WriteNull();
             w.WriteTextString(reason);
+            w.WriteInt32(idx);
+            w.WriteEndArray();
+        }
+
+        w.WriteEndArray();
+        w.WriteUInt32(3);
+        w.WriteStartArray(1);
+        w.WriteUInt64((ulong)clock.GetUtcNow().ToUnixTimeMilliseconds());
+        w.WriteEndArray();
+        w.WriteUInt32(4);
+        w.WriteStartArray(notes.Count);
+        foreach (var (e, s, marker, idx) in notes)
+        {
+            w.WriteStartArray(4);
+            w.WriteUInt32(e);
+            w.WriteUInt64(s);
+            w.WriteTextString(marker);
             w.WriteInt32(idx);
             w.WriteEndArray();
         }
@@ -228,6 +254,44 @@ public static class Endpoints
 
         store.MarkLost(dev, hashes);
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Tijd van het knooppunt in ms sinds 1970 (UTC), voor de klokmeting van apparaten (ontwerp §5). Elk geldig token.
+    /// JSON <c>{"tijd_ms": n}</c>, of CBOR <c>{0: n}</c> als de client <c>application/cbor</c> vraagt.
+    /// </summary>
+    private static IResult GetTime(HttpContext ctx, TokenStore tokens, TimeProvider clock)
+    {
+        if (Caller(ctx, tokens) is null) return Results.Unauthorized();
+        var now = (ulong)clock.GetUtcNow().ToUnixTimeMilliseconds();
+        if (ctx.Request.Headers.Accept.ToString().Contains(Cbor, StringComparison.OrdinalIgnoreCase))
+        {
+            var w = new CborWriter(CborConformanceMode.Canonical);
+            w.WriteStartMap(1);
+            w.WriteUInt32(0);
+            w.WriteUInt64(now);
+            w.WriteEndMap();
+            return Results.Bytes(w.Encode(), Cbor);
+        }
+
+        return Results.Json(new { tijd_ms = now });
+    }
+
+    /// <summary>De exacte bytes van één opgeslagen record (elke versie en soort), als <c>application/cbor</c>.</summary>
+    private static IResult GetRecord(string id, string epoch, string seq, HttpContext ctx, TokenStore tokens, RecordStore store)
+    {
+        if (Reader(ctx, tokens) is { } denied) return denied;
+        if (!uint.TryParse(epoch, out var e) || !ulong.TryParse(seq, out var s)) return Results.BadRequest("epoch en seq moeten gehele getallen zijn");
+        return store.RecordBytes(id, e, s) is { } bytes ? Results.Bytes(bytes, Cbor) : Results.NotFound();
+    }
+
+    /// <summary>Een apparaatbeschrijving op hash: de geparste JSON plus de CBOR in base64.</summary>
+    private static IResult GetDescription(string hash, HttpContext ctx, TokenStore tokens, RecordStore store)
+    {
+        if (Reader(ctx, tokens) is { } denied) return denied;
+        var h = ParseHash(hash);
+        if (h is null) return Results.BadRequest("hash moet 64 hex-tekens zijn");
+        return store.Description(h) is { } d ? Results.Json(d, Json) : Results.NotFound();
     }
 
     private static IResult GetDevices(HttpContext ctx, TokenStore tokens, RecordStore store)
