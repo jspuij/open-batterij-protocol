@@ -29,7 +29,7 @@ Meetblokken staan in een submap met de eerste twee hex-tekens van hun hash. Een 
 | `blocks` | Ontvangen meetblokken: hash, grootte, ontvangsttijd. De inhoud staat in `blokken/`. | ja |
 | `block_refs` | Welk record (per bron) naar welk meetblok verwijst. | ja |
 | `block_lost` | Meldingen van het meetkastje dat een blok niet meer bestaat. | ja |
-| `beschrijvingen` | Geldige apparaatbeschrijvingen (v1-`d`): hash → bytes en een JSON-weergave. | ja |
+| `beschrijvingen` | Geldige apparaatbeschrijvingen (`d`): hash → bytes en een JSON-weergave. | ja |
 | `onbekend` | Records van een onbekende versie of soort, om na een upgrade te verwerken (de bytes staan in `records`). | ja |
 | `installaties` | Installaties: id en aanmaaktijd. | ja |
 | `installatie_versies` | Versies van de [installatiebeschrijving](../protocol/installatie.md): canonieke CBOR, SHA-256, `geldig_vanaf`, aanmaaktijd en `verbintenis` (gereserveerd). | ja |
@@ -46,7 +46,7 @@ Meetblokken staan in een submap met de eerste twee hex-tekens van hun hash. Een 
 | `device_id` | TEXT | Apparaat-id uit het record (gelijk aan de naam bij het token). |
 | `epoch` | INTEGER | Epoch. |
 | `seq` | INTEGER | Volgnummer binnen de epoch. |
-| `kind` | TEXT | `q` (kwartier), `gap` (gat), `d` (apparaatbeschrijving, v1) of `onbekend` (onbekende versie of soort), afgedwongen met `CHECK`. |
+| `kind` | TEXT | `q` (kwartier), `gap` (gat), `d` (apparaatbeschrijving) of `onbekend` (onbekende versie of soort), afgedwongen met `CHECK`. |
 | `period_start` | INTEGER | Begin van het kwartier (s, UTC); `NULL` bij een gat, een `d`, een onbekend record, en een ongeldig kwartier zonder leesbare kwartiergrens. |
 | `hash` | BLOB, `UNIQUE` | SHA-256 over `bytes`. |
 | `prev_hash` | BLOB | Hash van de voorganger in de keten (leeg bij `seq` 1). |
@@ -55,12 +55,12 @@ Meetblokken staan in een submap met de eerste twee hex-tekens van hun hash. Een 
 | `gap_from`, `gap_to` | INTEGER | Seq's (bij `seq`) of seconden (bij `tijd`) van het gat, inclusief. |
 | `bytes` | BLOB | Het record zoals ontvangen, canonieke CBOR. **Dit is de bron van waarheid**; de andere kolommen zijn afgeleid. |
 | `received_at` | INTEGER | Ontvangsttijd in ms (klok van het knooppunt). |
-| `versie` | INTEGER | Recordversie (sleutel 0); `0` voor alle v0-records. Sinds schemaversie 2. |
-| `status` | TEXT | `NULL`, of `ongeldig` bij een v1-record met een inhoudsfout (`opgeslagen-ongeldig`). Sinds schemaversie 2. |
-| `detail` | TEXT | Bij `ongeldig` en `onbekend`: de reden. Sinds schemaversie 2. |
-| `d_hash` | BLOB | Bij een geldig v1-kwartier: de hash van de geldende beschrijving (sleutel 25). Sinds schemaversie 2. |
+| `versie` | INTEGER | Recordversie (sleutel 0). |
+| `status` | TEXT | `NULL`, of `ongeldig` bij een record met een inhoudsfout (`opgeslagen-ongeldig`). |
+| `detail` | TEXT | Bij `ongeldig` en `onbekend`: de reden. |
+| `d_hash` | BLOB | Bij een geldig kwartier: de hash van de geldende beschrijving (sleutel 25). |
 
-Bij een ongeldig v1-record zijn de gatkolommen leeg: een ongeldig gat-record verklaart niets.
+Bij een ongeldig record zijn de gatkolommen leeg: een ongeldig gat-record verklaart niets.
 
 Primaire sleutel: `(device_id, epoch, seq)`, `WITHOUT ROWID`.
 
@@ -96,7 +96,7 @@ CREATE TABLE blocks (
 CREATE TABLE block_refs (
     record_hash BLOB NOT NULL,
     device_id   TEXT NOT NULL,
-    source      TEXT NOT NULL,      -- bron, bijvoorbeeld envoy
+    source      TEXT NOT NULL,      -- bron-id uit sleutel 13 van het record
     block_hash  BLOB NOT NULL,
     PRIMARY KEY (record_hash, source)
 ) WITHOUT ROWID;
@@ -112,7 +112,7 @@ CREATE TABLE tokens (
     token_hash BLOB PRIMARY KEY,    -- SHA-256 van het token
     device_id  TEXT NOT NULL,       -- apparaat-id, lezernaam of "beheer"
     created_at INTEGER NOT NULL,    -- ms
-    role       TEXT NOT NULL DEFAULT 'device'   -- device | lezer | beheer (toegevoegd in schemaversie 1)
+    role       TEXT NOT NULL DEFAULT 'device'   -- device | lezer | beheer
 ) WITHOUT ROWID;
 
 CREATE TABLE beschrijvingen (
@@ -208,7 +208,7 @@ Geen enkele tabel wordt bijgewerkt. Alles wat verandert, wordt bij het opvragen 
 | Bereiken | "Gaps and islands" over de seq's per epoch (`seq − ROW_NUMBER()`). |
 | Blokstatus | `aanwezig` als de hash in `blocks` staat, anders `verloren` als hij in `block_lost` staat, anders `onderweg` als een record ernaar verwijst. Een blok dat na een verliesmelding toch binnenkomt, is gewoon `aanwezig`. |
 | Kwartier-items in de lees-API | Per verzoek gedecodeerd uit `bytes`. |
-| Beschrijving bekend (v1) | Of de `d_hash` van een kwartier in `beschrijvingen` staat. Een `d` die later binnenkomt, maakt eerdere kwartieren dus vanzelf "bekend". |
+| Beschrijving bekend | Of de `d_hash` van een kwartier in `beschrijvingen` staat. Een `d` die later binnenkomt, maakt eerdere kwartieren dus vanzelf "bekend". |
 
 ## Alleen toevoegen
 
@@ -247,15 +247,10 @@ Het schema heeft een versienummer in `PRAGMA user_version`. Telkens als het knoo
 
 Dat is idempotent: twee keer starten verandert niets.
 
-| Versie | Wijziging |
-|---|---|
-| 0 | Oorspronkelijk schema, zonder rollen, aankomstvolgorde en `store_id`. |
-| 1 | `tokens.role` toegevoegd (bestaande tokens worden `device`; het token met naam `beheer` wordt `beheer`). Tabel `arrivals` aangevuld met alle bestaande records, op volgorde van `received_at`. `store_id` gezet. |
-| 2 | v1-records naast v0. `records` krijgt de kolommen `versie`, `status`, `detail` en `d_hash`, en `kind` mag ook `d` en `onbekend` zijn. Omdat SQLite een `CHECK` niet kan wijzigen, wordt `records` in dezelfde transactie opnieuw opgebouwd: alle rijen met dezelfde bytes en hashes naar een nieuwe tabel, de oude weg (een `DROP TABLE` start geen `DELETE`-triggers), de nieuwe hernoemd, indexen en triggers opnieuw aangemaakt. Nieuwe tabellen `beschrijvingen` en `onbekend`. |
-| 3 | Installaties (fase K2). Alleen nieuwe tabellen: `installaties`, `installatie_versies`, `registratie`, `apparaat_installatie` en `installatie_kwartieren`, met hun triggers. Bestaande tabellen en rijen blijven precies zoals ze zijn. |
+Het huidige schema heeft versie 3. Een nieuwe versie voegt alleen tabellen, kolommen of indexen toe; bestaande rijen blijven met dezelfde bytes en hashes staan. Moet een `CHECK` worden verruimd, dan bouwt de migratie de tabel in dezelfde transactie opnieuw op: alle rijen naar een nieuwe tabel, de oude weg (een `DROP TABLE` start geen `DELETE`-triggers), de nieuwe hernoemd, indexen en triggers opnieuw aangemaakt.
 
 !!! note "Geen weg terug"
-    Een oudere versie van het knooppunt weigert een nieuwere database niet, maar kent de nieuwe kolommen of tabellen niet. Maak vóór elke update een back-up, zodat je zo nodig de oude versie met de oude database kunt terugzetten. Staan er eenmaal v1-records in de database (soort `d`, `onbekend` of een ongeldig record), dan kan een knooppunt van vóór schemaversie 2 die niet lezen.
+    Een oudere versie van het knooppunt weigert een nieuwere database niet, maar kent de nieuwe kolommen of tabellen niet. Maak vóór elke update een back-up, zodat je zo nodig de oude versie met de oude database kunt terugzetten.
 
 ## Back-up
 
@@ -307,7 +302,7 @@ Na het terugzetten ontbreekt alles wat ná het back-upmoment binnenkwam:
 - **Meetkastjes.** Records die het knooppunt na de back-up bevestigde, heeft het meetkastje al vrijgegeven. Die zijn op het knooppunt weg. Het meetkastje gaat verder met de volgende `seq`; het eerstvolgende record mist zijn voorganger en de keten krijgt de status `onverklaard-gat`. Dat is terecht: er ontbreken records. Meetblokken die het meetkastje opnieuw probeert te sturen voor verdwenen records, krijgen 404.
 - **Tokens** die na de back-up zijn gemaakt, werken niet meer.
 - **Home Assistant.** De teller voor `rx_id` (`AUTOINCREMENT`) staat terug op de stand van de back-up. Nieuwe records krijgen dus nummers die Home Assistant al eerder heeft gezien.
-    - Vanaf versie 0.2.1 controleert de integratie bij elke ronde of haar cursor nog klopt. Is `last_rx_id` van het knooppunt lager dan de cursor, of staat op de cursorpositie een ander record dan ze daar eerder zag, dan importeert ze dat apparaat volledig opnieuw, inclusief de statistieken.
+    - De integratie controleert bij elke ronde of haar cursor nog klopt. Is `last_rx_id` van het knooppunt lager dan de cursor, of staat op de cursorpositie een ander record dan ze daar eerder zag, dan importeert ze dat apparaat volledig opnieuw, inclusief de statistieken.
     - Oudere versies gaan verder vanaf de bewaarde cursor en **missen** de nieuwe records stilletjes, tot de nummering weer voorbij die cursor is.
 
 Met een oudere versie van de integratie, of voor andere lezers die met `after_rx` werken, geef je de teruggezette database een nieuwe `store_id`, vóórdat je de dienst start:

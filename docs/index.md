@@ -3,7 +3,7 @@
 Het **Open Batterij Protocol (OBP)** is een open standaard met referentie-implementaties. Een huishouden met een thuisbatterij kan daarmee meetdata aanleveren waarop een energieleverancier een verdedigbare correctie kan baseren: voor netstroom die via de batterij weer wordt teruggeleverd en daardoor **te veel belast** wordt.
 
 !!! warning "Concept"
-    OBP v0.1 is een concept in ontwikkeling. De specificatie volgt uit wat de referentie-implementaties opleveren. Op [Status en roadmap](status.md) staat wat al gebouwd is en wat nog gepland is.
+    OBP is een concept in ontwikkeling. De specificatie volgt uit wat de referentie-implementaties opleveren. Op [Status en roadmap](status.md) staat wat al gebouwd is en wat nog gepland is.
 
 ## Waarom
 
@@ -21,9 +21,9 @@ OBP wil dat aantonen mogelijk maken:
 flowchart LR
   subgraph Huis
     E[Enphase Envoy] -->|lokale API| M[Meetkastje<br/>ESP32-S3]
-    G[Hybride omvormer<br/>+ batterij] -.->|Modbus TCP, gepland| M
-    P[P1-poort<br/>slimme meter] -.->|gepland| M
-    M -->|kwartierrecords<br/>+ meetblokken| K[(Knooppunt)]
+    G[Hybride omvormer<br/>+ batterij] -->|Modbus TCP| M
+    P[P1-poort<br/>slimme meter] --> M
+    M -->|records<br/>+ meetblokken| K[(Knooppunt)]
     K -->|lees-API| HA[Home Assistant]
   end
   K -.->|doorsturen, gepland| L[Leverancier]
@@ -31,11 +31,11 @@ flowchart LR
 
 | Onderdeel | Wat | Documentatie |
 |---|---|---|
-| Protocol | Kwartierrecords in deterministische CBOR, hashketen, gat-records, meetblokken, transport met acks | [Protocol](protocol/index.md) |
+| Protocol | Records in deterministische CBOR, apparaatbeschrijving en kanalen, hashketen, gat-records, meetblokken, installaties, transport met acks | [Protocol](protocol/index.md) |
 | Rekenregels | Correctie met de pot-methode, PV-bovengrens, validatie | [Rekenregels](rekenregels/index.md) |
 | Knooppunt | .NET-dienst in het eigen netwerk: ontvangt, controleert en bewaart alles, alleen toevoegend | [Knooppunt](knooppunt/index.md) |
 | Meetkastje | ESP-IDF-firmware voor een ESP32-S3: leest de bronnen, buffert en levert betrouwbaar af | [Firmware](firmware/index.md) |
-| Home Assistant | Integratie en kaarten: kwartierwaarden, statistieken en een voorlopige correctie | [Home Assistant](home-assistant/index.md) |
+| Home Assistant | Integratie en kaarten: kwartierwaarden, statistieken en de correctie | [Home Assistant](home-assistant/index.md) |
 
 ## Broncode
 

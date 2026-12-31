@@ -27,7 +27,7 @@ Gat-record
 :   Een record dat expliciet vastlegt dat er een periode of een reeks seq-nummers ontbreekt, zodat de keten aansluit en het gat verklaard is.
 
 Kanaal
-:   Eén meetgrootheid in een kwartierrecord, zoals `pv_ac` of `p1_import`, met een eindstand en een status.
+:   Eén meetgrootheid van een apparaat, zoals de netafname of de PV-opbrengst. De apparaatbeschrijving legt per kanaal de betekenis vast (grootheid, richting, meetpunt); een record geeft per kwartier de grensmonsters en een status. Zie [Kanalen](protocol/kanalen.md).
 
 Knooppunt
 :   De eigen dienst in het netwerk van het huishouden die records ontvangt, controleert en alleen toevoegend bewaart.

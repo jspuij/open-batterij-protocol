@@ -1,18 +1,19 @@
 # Knooppunt
 
-Het knooppunt is de server waar meetkastjes hun kwartierrecords en meetblokken naartoe sturen. Het controleert wat binnenkomt, bewaart alles alleen toevoegend en biedt een lees-API voor bijvoorbeeld Home Assistant. Het knooppunt draait bij de gebruiker thuis, op het eigen netwerk.
+Het knooppunt is de server waar meetkastjes hun records en meetblokken naartoe sturen. Het controleert wat binnenkomt, bewaart alles alleen toevoegend, combineert de records van alle meetapparaten van een aansluiting en rekent de correctie uit. Een lees-API levert alles aan bijvoorbeeld Home Assistant. Het knooppunt draait bij de gebruiker thuis, op het eigen netwerk.
 
 ## Wat het knooppunt doet
 
 | Taak | Wat er gebeurt | Status |
 |---|---|---|
 | Ontvangen | Meetkastjes leveren records aan in batches via `POST /v1/records` (CBOR) en meetblokken via `PUT /v1/blocks/{sha256}`. | Gebouwd |
-| Controleren | Elk record wordt streng gedecodeerd (canonieke CBOR, schema), het apparaat-id moet bij het token horen, een bestaande `epoch`+`seq` mag niet met andere bytes terugkomen, een kwartier moet voorbij zijn (2 min marge) en `period_start` moet binnen een epoch oplopen. | Gebouwd |
-| Keten bewaken | De hashketen (`prev_hash` → hash van de voorganger) wordt bij het opvragen doorgerekend. Breuken en onverklaarde gaten verschijnen in het statusoverzicht. Ontvangst wordt níet geweigerd op een ketenbreuk. | Gebouwd |
+| Controleren | Elk record wordt streng gedecodeerd (canonieke CBOR, envelop, inhoud), het apparaat-id moet bij het token horen, een bestaande `epoch`+`seq` mag niet met andere bytes terugkomen, `prev_hash` moet passen bij de opgeslagen buren, een kwartier moet voorbij zijn (2 min marge) en `period_start` moet binnen een epoch oplopen. Een record met een inhoudsfout of van een onbekende versie wordt bewaard en bevestigd, met een bijzonderheid. | Gebouwd |
+| Keten bewaken | Ontbrekende voorgangers, verklaarde gaten en geweigerde voorgangers worden bij het opvragen doorgerekend en verschijnen in het statusoverzicht. | Gebouwd |
 | Alleen toevoegend opslaan | Records, weigeringen, blokken, blokverwijzingen, verliesmeldingen en de aankomstvolgorde staan in SQLite-tabellen met triggers die `UPDATE` en `DELETE` blokkeren. | Gebouwd |
-| Acks | Het antwoord op een batch noemt de aaneengesloten bereiken van opgeslagen `seq`'s, de definitief afgehandelde records en de records die later opnieuw moeten. Het meetkastje geeft alleen bevestigde plekken in zijn ring vrij. | Gebouwd |
+| Acks | Het antwoord op een batch noemt de aaneengesloten bereiken van opgeslagen `seq`'s, de definitief afgehandelde records, de records die later opnieuw moeten, de bijzonderheden en de tijd van het knooppunt. Het meetkastje geeft alleen bevestigde plekken in zijn ring vrij. | Gebouwd |
 | Blokopslag | Meetblokken staan als bestand op naam van hun SHA-256. Per verwijzing berekent het knooppunt de status `aanwezig`, `onderweg` of `verloren`. | Gebouwd |
-| Lees-API | `GET /v1/devices` (overzicht en ketenstatus) en `GET /v1/devices/{id}/quarters` (kwartieren en gaten, op tijdvenster of met een aankomstcursor). JSON in snake_case. | Gebouwd |
+| Installaties en rekenen | Per aansluiting een [installatiebeschrijving](../protocol/installatie.md) en een registratieblok, met versies. Het knooppunt combineert per kwartier de records van alle apparaten en rekent de [correctie](../rekenregels/index.md) uit; definitieve kwartieren worden bewaard. | Gebouwd |
+| Lees-API | `GET /v1/devices` (overzicht en ketenstatus), `GET /v1/devices/{id}/quarters` (records per apparaat, op tijdvenster of met een aankomstcursor), de ruwe CBOR van elk record, apparaatbeschrijvingen en de gecombineerde kwartieren per installatie. JSON in snake_case. | Gebouwd |
 | Doorsturen | Records letterlijk doorsturen naar bestemmingen zoals een energieleverancier, alleen via push. | Gepland |
 
 !!! info "Gepland"
@@ -71,12 +72,12 @@ sequenceDiagram
 | Opslag | SQLite via `Microsoft.Data.Sqlite`, WAL-modus, één bestand `obp.db`; meetblokken als losse bestanden onder `blokken/` |
 | Recordformaat | Canonieke CBOR, gedecodeerd door de gedeelde bibliotheek `Obp.Core` (ook gebruikt voor de testvectoren) |
 | Authenticatie | Bearer-tokens met rollen `device`, `lezer` en `beheer`; alleen de SHA-256 van een token wordt bewaard |
-| Beheer | Dezelfde binary met subopdrachten `token nieuw`, `token lezer` en `pin` |
+| Beheer | Dezelfde binary met subopdrachten `token nieuw`, `token lezer`, `pin` en `installatie` |
 | Uitrol | systemd-dienst in een Linux-container of VM, of een Docker-image |
 
 De broncode staat in de map `node/` van de repository [open-batterij-protocol](https://github.com/jspuij/open-batterij-protocol) en bestaat uit twee projecten:
 
-- **`Obp.Core`**: records coderen en decoderen (CBOR), zonder afhankelijkheid van ASP.NET.
+- **`Obp.Core`**: records coderen en decoderen (CBOR), installatiebeschrijvingen, de combinator en de rekenregels, zonder afhankelijkheid van ASP.NET.
 - **`Obp.Node`**: de webserver, opslag, tokens, certificaat en de beheeropdrachten.
 
 ## Verder lezen

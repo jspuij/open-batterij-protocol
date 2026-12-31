@@ -14,7 +14,9 @@ Alle endpoints lopen via HTTPS (standaard poort 8443) en vereisen een bearer-tok
 | `GET /v1/devices` | lezer, beheer | Overzicht per apparaat en epoch |
 | `GET /v1/devices/{id}/quarters` | lezer, beheer | Kwartieren en gaten lezen |
 | `GET /v1/devices/{id}/records/{epoch}/{seq}` | lezer, beheer | De exacte bytes van één record (CBOR) |
-| `GET /v1/beschrijvingen/{hash}` | lezer, beheer | Een apparaatbeschrijving (`d`, v1) |
+| `GET /v1/beschrijvingen/{hash}` | lezer, beheer | Een apparaatbeschrijving (`d`) |
+| `GET /v1/installaties…` | lezer, beheer | Installaties en gecombineerde kwartieren |
+| `POST /v1/installaties…` | beheer | Installaties beheren |
 | `GET /v1/tijd` | elk token | Tijd van het knooppunt, voor de klokmeting van apparaten |
 
 De leesendpoints staan beschreven bij [Lees-API](../knooppunt/lees-api.md). Deze pagina gaat over de schrijvende kant.
@@ -34,7 +36,7 @@ Content-Type: application/cbor
 
 - De body is een CBOR-array; elk element is een **bytestring** met daarin de exacte bytes van één record.
 - Maximaal **64 records** en **256 KB** per verzoek. Meer geeft `413`.
-- De buitenste array wordt soepel gelezen (een indefinite-length array mag). Elk record zelf wordt streng gecontroleerd volgens de [recordregels](records.md#validatie-door-het-knooppunt).
+- De buitenste array wordt soepel gelezen (een indefinite-length array mag). Elk record zelf wordt streng gecontroleerd volgens de [recordregels](records.md#verwerking-door-het-knooppunt).
 - Een element dat geen bytestring is, ongeldige CBOR of bytes na de array geven `400`.
 - Records van verschillende epochs mogen in één batch.
 
@@ -48,17 +50,17 @@ Bij een verwerkt verzoek antwoordt het knooppunt met `200` en een CBOR-map (`app
 |---|---|---|
 | 0 | `opgeslagen` | `[[epoch, van, tot], …]`: alle aaneengesloten bereiken van opgeslagen `seq`'s, **voor elke epoch die in het verzoek voorkwam** (niet alleen de records uit deze batch). `van` en `tot` zijn inclusief. Gesorteerd op epoch, dan op `van`. |
 | 1 | `afgehandeld` | `[[epoch, seq, reden, index], …]`: **definitief** geweigerd. `epoch` en `seq` zijn `null` als het record niet te decoderen was. |
-| 2 | `later` | `[[epoch, seq, reden, index], …]`: **tijdelijk** geweigerd; later opnieuw aanbieden. `epoch` en `seq` zijn `null` bij `versie-onbekend` (alleen bij een knooppunt van vóór v1). |
-| 3 | `knooppunttijd` | `[tijd_ms]`: de klok van het knooppunt bij het antwoord, in Unix-milliseconden (uint). Voor de klokmeting van apparaten ([Records v1](records-v1.md#klok)). |
+| 2 | `later` | `[[epoch, seq, reden, index], …]`: **tijdelijk** geweigerd; later opnieuw aanbieden. |
+| 3 | `knooppunttijd` | `[tijd_ms]`: de klok van het knooppunt bij het antwoord, in Unix-milliseconden (uint). Voor de klokmeting van apparaten ([Records](records.md#klok)). |
 | 4 | `bijzonderheden` | `[[epoch, seq, bijzonderheid, index], …]`: opgeslagen records (dus ook in sleutel 0) met een bijzonderheid, zie hieronder. Meestal leeg. |
 
-Sleutels 3 en 4 zijn toegevoegd met v1 en **alleen toevoegend**: sleutels 0–2 en hun betekenis zijn ongewijzigd. Een client moet onbekende sleutels in het ack overslaan. Elke waarde in het ack is een array, ook die van sleutel 3; de v0-firmware (tot en met 0.1.3) slaat een onbekende sleutel alleen over als de waarde een array is, en werkt daardoor ongewijzigd met dit antwoord. Dat is getest met de echte parser van de firmware op [`ack/ack-v1.json`](testvectoren.md#ackack-v1json).
+Elke waarde in het ack is een array, ook die van sleutel 3. Een client slaat onbekende sleutels in het ack over: er kunnen later sleutels bijkomen, maar de betekenis van bestaande sleutels verandert niet.
 
 | Bijzonderheid | Betekenis |
 |---|---|
-| `opgeslagen-onbekend` | Onbekende recordversie (≥ 2) of onbekende `soort`. De envelop en de keten zijn gecontroleerd; het record is bewaard en wordt verwerkt na een upgrade van het knooppunt. Het meetkastje mag het vrijgeven. |
-| `opgeslagen-ongeldig` | v1-record waarvan de envelop klopt maar de inhoud niet (typefout op een bekende sleutel, ontbrekende verplichte sleutel, waarde buiten bereik). Bewaard en bevestigd; het kwartier is ongeldig (`schema`). Wijst op een fout in de firmware. |
-| `beschrijving-onbekend` | v1-`q` dat verwijst naar een `d` die het knooppunt (nog) niet heeft. Bewaard en bevestigd. |
+| `opgeslagen-onbekend` | Hogere recordversie of onbekende `soort`. De envelop en de keten zijn gecontroleerd; het record is bewaard en wordt verwerkt na een upgrade van het knooppunt. Het meetkastje mag het vrijgeven. |
+| `opgeslagen-ongeldig` | Record waarvan de envelop klopt maar de inhoud niet (typefout op een bekende sleutel, ontbrekende verplichte sleutel, waarde buiten bereik). Bewaard en bevestigd; het kwartier is ongeldig (`schema`). Wijst op een fout in de firmware. |
+| `beschrijving-onbekend` | `q` dat verwijst naar een `d` die het knooppunt (nog) niet heeft. Bewaard en bevestigd. |
 
 `index` is de positie (vanaf 0) van het record in de batch. Een client moet afgehandelde en uitgestelde records via `index` koppelen, niet via (`epoch`, `seq`): bij een onleesbaar record zijn die onbekend.
 
@@ -69,32 +71,34 @@ De epoch van een record met de weigering `ander-apparaat` telt niet mee voor sle
 | Reden | Soort | Wanneer |
 |---|---|---|
 | `niet-canoniek` | definitief | De bytes zijn geen deterministische CBOR (sortering, kortste codering, indefinite lengths, gemengde sleuteltypes, extra bytes). |
-| `schema` | definitief | Ongeldig volgens het recordschema (ontbrekende of onbekende sleutel, verkeerd type, niet-toegestaan CBOR-type, …). |
+| `schema` | definitief | De envelop (sleutels 0–5) klopt niet, of het record bevat een niet-toegestaan CBOR-type (float, tag, boolean) of is te diep genest. Een fout in de rest van het record is geen weigering maar `opgeslagen-ongeldig`. |
 | `ander-apparaat` | definitief | `device_id` in het record is niet het apparaat van het token. |
 | `seq-conflict` | definitief | Er staat al een record met dezelfde (`device_id`, epoch, `seq`) maar met andere bytes. |
 | `tijd-niet-oplopend` | definitief | `period_start` loopt niet strikt op ten opzichte van de buurkwartieren in dezelfde epoch. |
 | `tijd-onmogelijk` | definitief | `period_start + 900 > nu + 24 h`: zo ver vooruit kan geen echt kwartier liggen (bijvoorbeeld na een kloksprong in het meetkastje). Definitief, zodat zo'n record het watermark niet eeuwig tegenhoudt. |
 | `kwartier-niet-voorbij` | tijdelijk | `nu + 120 s < period_start + 900 ≤ nu + 24 h`: het kwartier is volgens de klok van het knooppunt nog niet voorbij (2 minuten tolerantie). |
-| `keten-breuk` | definitief | Alleen vanaf recordversie 1: `prev_hash` is niet de hash van de opgeslagen voorganger, of een opgeslagen opvolger verwijst naar een ander record. (Bij v0 blijft een breuk alleen zichtbaar als [ketenstatus](keten.md#ketenstatus-per-record).) |
-| `versie-gemengd` | definitief | De epoch bevat al records van een andere recordversie. De versie wisselt alleen bij een nieuwe epoch. |
-| `versie-onbekend` | tijdelijk | Alleen bij een knooppunt van vóór v1: sleutel 0 is een andere versie dan `0`. Een knooppunt met v1 kent versie 1 en slaat een hogere versie met een geldige envelop op met de bijzonderheid `opgeslagen-onbekend`. |
+| `keten-breuk` | definitief | `prev_hash` is niet de hash van de opgeslagen voorganger, of een opgeslagen opvolger verwijst naar een ander record. |
+| `versie-gemengd` | definitief | De epoch bevat al records met een andere versie in sleutel 0. De versie wisselt alleen bij een nieuwe epoch. |
 
 Definitief geweigerde records worden bewaard in een aparte, alleen toevoegende tabel (`rejected`), met reden, detail en hash. Een record dat precies zo al is opgeslagen, geldt als opgeslagen (idempotent) en verschijnt niet in sleutel 1.
 
 ### Voorbeeld
 
-Het meetkastje stuurt vier records van epoch 7: `seq` 1, een kapot record, `seq` 2 en `seq` 3. Volgens de klok van het knooppunt zijn de kwartieren van `seq` 2 en 3 nog niet voorbij. (Dit is het antwoord uit de testvector `ack/ack.json`.)
+Het meetkastje stuurt vijf records: de `d` van epoch 21 (`seq` 1), een kapot record, een `q` met een typefout (`seq` 2), een `q` waarvan het kwartier volgens de klok van het knooppunt nog niet voorbij is (`seq` 3), en het eerste record van epoch 22 met een hogere recordversie. Dit is het echte antwoord uit de testvector [`ack/ack-v1.json`](testvectoren.md#ackack-v1json):
 
 ```text
-{0: [[7, 1, 1]],
+{0: [[21, 1, 2], [22, 1, 1]],
  1: [[null, null, "niet-canoniek", 1]],
- 2: [[7, 2, "kwartier-niet-voorbij", 2],
-     [7, 3, "kwartier-niet-voorbij", 3]],
+ 2: [[21, 3, "kwartier-niet-voorbij", 3]],
  3: [1798797600000],
- 4: []}
+ 4: [[21, 2, "opgeslagen-ongeldig", 2],
+     [22, 1, "opgeslagen-onbekend", 4]]}
 ```
 
-De testvector `ack/ack.json` bevat sleutels 0–2 van dit antwoord, byte voor byte zoals vóór v1. Een antwoord met bijzonderheden staat in `ack/ack-v1.json`.
+- `seq` 1 en 2 van epoch 21 zijn opgeslagen (bereik `[21, 1, 2]`); `seq` 2 heeft een bijzonderheid, maar telt als opgeslagen.
+- Het kapotte record (index 1) is definitief afgehandeld; epoch en `seq` zijn onbekend.
+- `seq` 3 moet later opnieuw.
+- Het record van epoch 22 is opgeslagen als onbekend, en telt dus ook als opgeslagen.
 
 ### Verwerking door het meetkastje
 
@@ -104,12 +108,12 @@ Het meetkastje bepaalt per record in de batch een toestand:
 |---|---|
 | afgehandeld | `index` staat in sleutel 1. Geldt als bevestigd; het meetkastje logt een alarm met de eerste reden. |
 | uitgesteld | `index` staat in sleutel 2. |
-| opgeslagen | Niet afgehandeld of uitgesteld, en (`epoch`, `seq`) valt in een bereik van sleutel 0. Een bijzonderheid in sleutel 4 verandert dat niet; v1-firmware logt haar. |
+| opgeslagen | Niet afgehandeld of uitgesteld, en (`epoch`, `seq`) valt in een bereik van sleutel 0. Een bijzonderheid in sleutel 4 verandert dat niet; de firmware logt haar. |
 | open | Al het andere. |
 
 Daarna schuift het **watermark** op tot de schrijfteller van het laatste record van het **langste begin van de batch** waarin elk record opgeslagen of afgehandeld is. Een uitgesteld of open record houdt het watermark dus tegen; alles daarna wordt bij de volgende poging opnieuw aangeboden. Dat is veilig, omdat het knooppunt een identiek record als opgeslagen beschouwt.
 
-In het voorbeeld schuift het watermark op tot en met het kapotte record (index 1); `seq` 2 en 3 worden later opnieuw aangeboden.
+In het voorbeeld zijn index 0, 1 en 2 opgeslagen of afgehandeld; het watermark schuift op tot en met index 2. Index 3 is uitgesteld en houdt het watermark tegen, dus index 3 en 4 worden bij de volgende poging opnieuw aangeboden. Index 4 is al opgeslagen en telt dan als duplicaat.
 
 ```mermaid
 sequenceDiagram
@@ -149,7 +153,7 @@ Content-Type: application/octet-stream
 
 Het knooppunt controleert eerst de verwijzing en dan pas de hash.
 
-Een blok wordt pas aangeboden als **alle records bevestigd** zijn (geen record meer na het recordwatermark). Het record dat naar het blok verwijst is dan zeker binnen, dus een `404` betekent echt dat geen opgeslagen record ernaar verwijst. Tot en met firmware 0.1.3 stuurde de referentiefirmware blokken ook terwijl er nog records onderweg waren; bij een achterstand gaf dat `404`'s die als fout telden, een oplopende wachttijd, en na tien keer een opgegeven blok dat niet als verloren werd gemeld.
+Een blok wordt pas aangeboden als **alle records bevestigd** zijn (geen record meer na het recordwatermark). Het record dat naar het blok verwijst is dan zeker binnen, dus een `404` betekent echt dat geen opgeslagen record ernaar verwijst.
 
 ## `POST /v1/blocks/lost`
 
@@ -167,7 +171,7 @@ Content-Type: application/cbor
 - Antwoord: `204 No Content`. Een element dat geen 32 bytes is, of een ongeldige body, geeft `400`.
 
 !!! note "Elke 2xx is geslaagd"
-    Behandel elke `2xx` als geslaagd. De referentiefirmware rekende tot versie 0.1.2 alleen `200` als succes. Daardoor bleef ze na verloren blokken dezelfde melding opnieuw sturen, terwijl het knooppunt die al had verwerkt. Sinds firmware 0.1.3 is dat opgelost.
+    Behandel elke `2xx` als geslaagd. Wie alleen `200` als succes telt, blijft na verloren blokken dezelfde melding opnieuw sturen, terwijl het knooppunt die al had verwerkt.
 
 ## `GET /v1/tijd`
 
@@ -177,7 +181,7 @@ Authorization: Bearer <token>
 Accept: application/cbor
 ```
 
-Geeft de klok van het knooppunt in Unix-milliseconden: JSON `{"tijd_ms": 1798797600000}`, of de CBOR-map `{0: 1798797600000}` als de client `application/cbor` in `Accept` zet. Elk geldig token mag. Een apparaat meet zo zijn afwijking tegenover het knooppunt en houdt de meting met de kortste rondreistijd (onzekerheid = halve rondreistijd); zie [Records v1](records-v1.md#klok). Elk ack van `POST /v1/records` bevat dezelfde tijd in sleutel 3.
+Geeft de klok van het knooppunt in Unix-milliseconden: JSON `{"tijd_ms": 1798797600000}`, of de CBOR-map `{0: 1798797600000}` als de client `application/cbor` in `Accept` zet. Elk geldig token mag. Een apparaat meet zo zijn afwijking tegenover het knooppunt en houdt de meting met de kortste rondreistijd (onzekerheid = halve rondreistijd); zie [Records](records.md#klok). Elk ack van `POST /v1/records` bevat dezelfde tijd in sleutel 3.
 
 ## Opnieuw proberen en bufferen
 
@@ -260,9 +264,9 @@ Elk verzoek draagt een token in de kop `Authorization: Bearer <token>`.
 
 | Rol | Naam bij het token | Mag | Aanmaken |
 |---|---|---|---|
-| `device` | Het `device_id` (`obp-0123456789ab`, of in de v1-vorm `esp32:0123456789ab`) | `POST /v1/records`, `PUT /v1/blocks/…`, `POST /v1/blocks/lost` | `obp-node token nieuw <device_id>` |
-| `lezer` | Vrije naam (`homeassistant`) | `GET /v1/devices`, `GET /v1/devices/{id}/quarters`, `GET /v1/devices/{id}/records/…`, `GET /v1/beschrijvingen/{hash}` | `obp-node token lezer <naam>` |
-| `beheer` | `beheer` | Lezen, zoals `lezer` | `obp-node token nieuw beheer` |
+| `device` | Het `device_id` (bijvoorbeeld `obp-0123456789ab` of `esp32:0123456789ab`) | `POST /v1/records`, `PUT /v1/blocks/…`, `POST /v1/blocks/lost` | `obp-node token nieuw <device_id>` |
+| `lezer` | Vrije naam (`homeassistant`) | `GET /v1/devices`, `GET /v1/devices/{id}/quarters`, `GET /v1/devices/{id}/records/…`, `GET /v1/beschrijvingen/{hash}`, `GET /v1/installaties…` | `obp-node token lezer <naam>` |
+| `beheer` | `beheer` | Lezen, zoals `lezer`, en installaties beheren (`POST /v1/installaties…`) | `obp-node token nieuw beheer` |
 
 | Situatie | Status |
 |---|---|

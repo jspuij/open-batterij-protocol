@@ -47,7 +47,7 @@ Vervang de poort door die van je eigen systeem (Linux: meestal `/dev/ttyACM0`). 
 
 Het script `firmware/console.sh` opent alleen de seriële console, zonder dat de ESP-IDF-omgeving geladen hoeft te zijn. Het gebruikt de Python-omgeving die ESP-IDF heeft geïnstalleerd; pas het pad in het script aan als jouw versie anders heet.
 
-Na het eerste flashen stel je wifi, het knooppunt en de Envoy in via de [console](console.md).
+Na het eerste flashen stel je wifi, het knooppunt en de bronnen in via de [console](console.md). Een nieuw apparaat begint bij het eerste opstarten met een nieuwe `stream_epoch` en schrijft als eerste record zijn [apparaatbeschrijving](../protocol/records.md#apparaatbeschrijving-d).
 
 ## Partitietabel
 
@@ -81,8 +81,13 @@ De componenten in `firmware/components/` zijn doelneutraal. Ze worden op de host
 | `test_ring.c` | de log-ring: toevoegen, heropenen, afgebroken schrijfacties, wissen en victims |
 | `test_tlspin.c` | SPKI-hash en base64-pins |
 | `test_envoy.c` | opgenomen en synthetische Envoy-antwoorden, reset, JWT |
-| `test_record.c` | records en meetblokken tegen de [testvectoren](../protocol/testvectoren.md) |
+| `test_record.c` | ketentoestand, gat-records en het Envoy-meetblok tegen de [testvectoren](../protocol/testvectoren.md) |
 | `test_ack.c` | batches en het toepassen van acks op het watermark |
+| `test_p1.c` | DSMR-telegrammen: CRC16, framing, OBIS-codes, tijd naar UTC |
+| `test_modbus.c` | Modbus-TCP-frames en de Growatt-registerkaart |
+| `test_v1.c` | `d`-, `q`- en gat-records byte voor byte tegen `testvectors/v1/records.json`, acks, accumulators, klokmeting, kwartierklok en opslag |
+| `test_review.c` | randgevallen: klokonzekerheid, vastpinnen van de `d`, Modbus uit de pas, de keuze van de epoch bij het opstarten, verkleinen van een te groot `q`-record |
+| `test_e2e.c` | een realistische simulatie door de echte bronnen (P1 elke seconde, Growatt elke 10 s, Envoy elke minuut), accumulators, kwartierklok, klokmeting en opslag; de ring wordt vergeleken met `testvectors/fw/`, en het knooppunt haalt dezelfde records door zijn opslag |
 
 Draaien:
 

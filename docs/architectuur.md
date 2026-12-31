@@ -11,8 +11,8 @@ flowchart TB
         INV["Hybride omvormer<br/>+ batterij"]
         ENV["Enphase Envoy<br/>(micro-omvormers)"]
         ESP["Meetkastje<br/>ESP32-S3, OBP-firmware<br/>log-ring in flash"]
-        P1 -. "gepland (M2)" .-> ESP
-        INV -. "gepland (M2)" .-> ESP
+        P1 -- "P1-poort" --> ESP
+        INV -- "Modbus TCP" --> ESP
         ENV -- "lokale HTTPS-API<br/>elke 60 s" --> ESP
     end
 
@@ -37,14 +37,14 @@ flowchart TB
 
 | Component | Rol | Status |
 |---|---|---|
-| **Meetkastje** (ESP32-S3, 16 MB flash, 8 MB PSRAM) | Leest de bronnen op hun eigen interval, maakt per kwartier een [kwartierrecord](protocol/records.md) en een [meetblok](protocol/meetblokken.md) per bron, legt die vast in een log-ring in flash en levert ze af bij het knooppunt. Eén meetkastje per aansluiting (EAN). | Gebouwd voor de Envoy (`pv_ac`); P1 en omvormer gepland |
-| **Knooppunt** | Ontvangt records en blokken, controleert schema en hashketen, slaat alles alleen toevoegend op (SQLite met triggers tegen UPDATE/DELETE), bevestigt per bereik en biedt een lees-API. Draait in het eigen netwerk, nooit open op internet. | Gebouwd (ontvangen, opslag, lees-API) |
+| **Meetkastje** (ESP32-S3, 16 MB flash, 8 MB PSRAM) | Leest de bronnen op hun eigen interval, maakt per kwartier een [record](protocol/records.md) met de grensmonsters van elk kanaal en, voor de Envoy, een [meetblok](protocol/meetblokken.md), legt die vast in een log-ring in flash en levert ze af bij het knooppunt. Eén meetkastje per aansluiting (EAN). | Gebouwd voor P1, Growatt (Modbus TCP) en Envoy; meetblokken alleen voor de Envoy |
+| **Knooppunt** | Ontvangt records en blokken, controleert schema en hashketen, slaat alles alleen toevoegend op (SQLite met triggers tegen UPDATE/DELETE), bevestigt per bereik en biedt een lees-API. Draait in het eigen netwerk, nooit open op internet. | Gebouwd (ontvangen, opslag, installaties, correctie, lees-API) |
 | **Doorsturen naar leverancier** | Het knooppunt pusht records (letterlijk, met een lijst van enveloppen per hop) en de recordhash binnen 60 minuten naar elke bestemming. Meetblokken alleen met toestemming. | Gepland (M3) |
-| **Controlebibliotheek** | Rekenregels (pot-methode en maandmethode), validatieregels, anomaliescores, P4-import en KNMI-data. | Gepland (M4); een voorlopige variant draait in Home Assistant |
+| **Controlebibliotheek** | Rekenregels (pot-methode en maandmethode), validatieregels, anomaliescores, P4-import en KNMI-data. | Rekenregels en validatie gebouwd (`Obp.Core`); anomaliescores, P4 en KNMI gepland (M4) |
 | **Home Assistant** | Leest kwartierwaarden met een lezer-token en toont ze; zet ze in statistieken voor het Energy-dashboard. Komt nooit aan de bewijsketen. | Gebouwd, zie [Home Assistant](home-assistant/index.md) |
 
 !!! note "Home Assistant is alleen lezer"
-    Home Assistant krijgt een token met de rol `lezer`. Daarmee kan het alleen `GET /v1/devices` en `GET /v1/devices/{id}/quarters` aanroepen; schrijvende endpoints geven `403`. Zolang P1 en de omvormer nog niet via het meetkastje lopen, rekent de integratie een [voorlopige correctie](home-assistant/correctie.md) uit met sensoren die al in Home Assistant staan. Die uitkomst staat buiten de bewijsketen en is alleen bedoeld als indicatie.
+    Home Assistant krijgt een token met de rol `lezer`. Daarmee kan het alleen lezen, zoals `GET /v1/devices`, `GET /v1/devices/{id}/quarters` en `GET /v1/installaties/{id}/kwartieren` (zie [Lees-API](knooppunt/lees-api.md)); schrijvende endpoints geven `403`.
 
 ### Gegevensstroom per kwartier
 
@@ -79,7 +79,7 @@ OBP gaat ervan uit dat **alles wat via het meetkastje loopt vervalst kan zijn**:
 | Bron | Betrouwbaar? | Waarom |
 |---|---|---|
 | **P4** (kwartierwaarden van de netbeheerder) | Ja | Komt van de netbeheerder, buiten bereik van de klant. Leidend voor afname en teruglevering. |
-| **Externe weerdata** (KNMI) | Ja | Onafhankelijk van de klant; bepaalt onder meer of een kwartier "nacht" is. |
+| **Externe weerdata** (KNMI) | Ja | Onafhankelijk van de klant; begrenst wat de PV overdag kan hebben opgewekt. |
 | P1 (via het meetkastje) | Nee | Loopt via hardware van de klant. Dient voor de minuutregel en controles, niet als bron voor de correctie. |
 | Batterij, omvormer, Envoy | Nee | Opgave van de klant zelf. |
 | Ontvangsttijden en append-only op het knooppunt | Nee | Het knooppunt draait bij de klant; het zijn verklaringen van de klant zelf. |
@@ -92,7 +92,7 @@ De zekerheid komt daarom niet uit het transport maar uit **fysieke consistentie*
 - **Hashketen plus tijdige verbintenis.** Elk record bevat de hash van zijn voorganger. Zodra het knooppunt de hash binnen 60 minuten bij een leverancier heeft afgeleverd, kan de klant de geschiedenis niet meer achteraf aanpassen aan de controles. Dat is de enige bescherming die het transport biedt.
 
 !!! info "Gepland"
-    De tijdige verbintenis, het doorsturen en de controlebibliotheek zijn nog niet gebouwd (mijlpalen M3 en M4). Op dit moment maakt het meetkastje de hashketen en controleert het knooppunt hem; de leverancierskant bestaat nog niet.
+    De tijdige verbintenis, het doorsturen, P4 en KNMI zijn nog niet gebouwd (mijlpalen M3 en M4). Op dit moment maakt het meetkastje de hashketen, controleert het knooppunt hem en rekent het de correctie per installatie; de leverancierskant bestaat nog niet.
 
 !!! warning "Wat het knooppunt níet bewijst"
     Het knooppunt draait bij de klant. Dat het alles alleen toevoegend opslaat en ontvangsttijden registreert, is een eigenschap van de software, geen bewijs tegenover derden. Bewijs ontstaat pas bij de leverancier, door de tijdige verbintenis en de controle tegen P4.
@@ -103,7 +103,7 @@ P1-data per seconde verraadt of er iemand thuis is, wanneer er gekookt wordt en 
 
 | Gegevens | Inhoud | Gaat naar de leverancier? |
 |---|---|---|
-| **Kwartierrecords** | Tellerstanden per kwartier, statussen, aantal samples, hashes | Ja (gepland, M3). Nodig voor de correctie. |
+| **Records** | Grensmonsters per kanaal en kwartier, statussen, hashes | Ja (gepland, M3). Nodig voor de correctie. |
 | **Ruwe meetblokken** | Alle samples op het eigen interval van de bron (P1 ongeveer elke seconde) | **Alleen met uitdrukkelijke toestemming** van de klant en een afgesproken bewaartermijn (AVG). |
 
 - De records bevatten de **hash** van elk meetblok. Een leverancier kan zo later een blok opvragen en controleren dat het niet is aangepast, zonder het standaard te ontvangen.

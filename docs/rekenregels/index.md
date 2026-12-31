@@ -1,276 +1,201 @@
 # Correctie (pot-methode)
 
-Deze pagina beschrijft hoe OBP per kwartier bepaalt hoeveel netstroom via de thuisbatterij is teruggeleverd en dus te veel belast is. De kern is een pot \(G\) met netstroom die aantoonbaar nog in de batterij zit; alleen wat uit die pot naar het net gaat, telt als correctie.
+Deze pagina beschrijft hoe OBP per kwartier bepaalt hoeveel netstroom via een thuisbatterij is teruggeleverd en dus te veel belast is. De kern is een pot \(G_i\) per accu: netstroom die aantoonbaar nog in die accu zit. Alleen wat uit die pot naar het net gaat, telt als correctie.
 
 !!! note "Status"
-    De pot-methode is gebouwd als **voorlopige berekening** in de [Home Assistant-integratie](../home-assistant/correctie.md) (module `correctie.py`, zonder HA-afhankelijkheden). De controlebibliotheek in C# komt later en moet dezelfde [testvectoren](../protocol/testvectoren.md) halen. Waar de implementatie afwijkt van het ontwerp, staat dat bij de regel en samengevat [onderaan](#verschillen-tussen-ontwerp-en-implementatie).
+    De rekenregels zijn gebouwd als controlebibliotheek in C# (`node/src/Obp.Core/Rekenen`, versie 1.0.0) met exacte [testvectoren](../protocol/testvectoren.md#v1correctiejson). Het knooppunt rekent er per installatie [gecombineerde kwartieren](../knooppunt/lees-api.md#get-v1installatiesidkwartieren) mee uit. De koppeling met P4 en KNMI, en het anomalierapport, volgen nog.
+
+De rekenregels werken voor elke aansluiting met een P1-meter: één of meer meetapparaten, één of meer accu's, DC- en AC-koppeling, met of zonder zonnepanelen, en elke soort teller.
 
 ## Uitgangspunten
 
 - **Bij twijfel de lagere correctie.** Elke regel en elke marge op deze pagina is zo gekozen dat een meetonzekerheid de correctie verlaagt, nooit verhoogt.
 - **Zonnestroom gaat eerst.** Laden wordt eerst aan PV toegerekend, teruglevering ook. Alleen wat daarna overblijft, kan netstroom zijn.
-- **Het huis verbruikt eerst netstroom.** Ontlaadt de batterij naar het huis, dan gaat dat eerst van de pot af.
-- **Uitlegbaar.** Elke stap is een `min`, `max` of aftrekking op tellerstanden in Wh, en per kwartier na te rekenen.
+- **Het huis verbruikt eerst netstroom.** Ontlaadt een accu naar het huis, dan gaat dat eerst van de pot af.
+- **Rekenen met intervallen.** Een stand is nooit één getal maar een interval waarin de echte stand zeker ligt. Elke term gebruikt de kant van dat interval die de correctie het kleinst maakt.
+- **Uitlegbaar.** Elke stap is een `min`, `max` of aftrekking op standen in Wh, en per kwartier na te rekenen.
 
-De toerekeningsvolgorde (PV eerst, huis eerst netstroom) is een beleidskeuze, geen natuurkunde. Ze volgt de strikte lezing van de Kamerbrief (zie [Achtergrond](../achtergrond.md)) en kan veranderen als het Beleidsbesluit iets anders voorschrijft.
+De toerekeningsvolgorde (PV eerst, huis eerst netstroom) is een beleidskeuze, geen natuurkunde. Ze volgt de strikte lezing van de Kamerbrief (zie [Achtergrond](../achtergrond.md)). Het Beleidsbesluit schrijft geen volgorde voor; een leverancier kan met de inspecteur een andere afspreken.
 
 ## Overzicht
 
 ```mermaid
 flowchart TD
-    I[Tellerstanden per kwartier<br/>afname, teruglevering,<br/>batterij geladen/ontladen DC, SoC, PV] --> V{Kwartier geldig?}
-    V -- nee --> X[correctie = 0<br/>vervalregel op G]
+    R[Records van alle meetapparaten<br/>grensmonsters, aflezingen, klok] --> S[Stand-intervallen per rol<br/>net, accu's, PV]
+    S --> V{Kwartier geldig?}
+    V -- nee --> X[correctie = 0<br/>vervalregel op elke G_i]
     V -- ja --> P[PV-bovengrens]
-    P --> T[netlading en batterij-naar-net]
-    T --> E[marge ε eraf]
-    E --> H[huisdeel gaat eerst van G af]
-    H --> C[correctie = min batterij-naar-net, G]
-    C --> L[netlading bij G, begrensd door SoC]
+    P --> T[naar_net, huisdeel, overdracht, netlading]
+    T --> H[huisdeel gaat eerst van de potten af]
+    H --> C[correctie per accu, ten hoogste G_i]
+    C --> L[netlading bij de potten, met η, begrensd door de SoC]
     L --> O[Uitvoer per kwartier en per maand]
     X --> O
 ```
 
-## Kanalen per kwartier
+## Getallen
 
-Kwartieren zijn UTC-uitgelijnd op 900 seconden; in Nederland valt dat samen met de lokale kwartieren. Alle grootheden zijn verschillen van oplopende tellers over het kwartier, in Wh.
+Alle energie is in Wh als exact decimaal getal (geen drijvende komma). Zo zijn uitkomsten op elk platform gelijk en zijn de testvectoren exact na te rekenen. Alleen een deling kan een oneindige breuk geven (verdeling naar rato); die wordt **naar beneden** afgerond op 0,001 Wh, zodat afronding nooit meer correctie geeft. SoC en reserve zijn in procent.
 
-| Symbool | Grootheid | Ontwerp (controlebibliotheek) | Huidige implementatie (HA) |
-|---|---|---|---|
-| \(A_q\) | afname | P4-kwartierwaarde van de netbeheerder | P1-tellers uit HA, som van tarief 1 en 2 |
-| \(T_q\) | teruglevering | P4-kwartierwaarde | P1-tellers uit HA, som van tarief 1 en 2 |
-| \(\Delta C_q\) | batterij geladen, DC-kant | `bat_charge_dc` uit het OBP-record | batterijteller uit HA (resolutie 0,1 kWh) |
-| \(\Delta D_q\) | batterij ontladen, DC-kant | `bat_discharge_dc` uit het OBP-record | batterijteller uit HA (resolutie 0,1 kWh) |
-| \(s_q\) | laadtoestand (SoC), fractie 0–1 | `soc` uit het OBP-record | laagste `min` van de drie 5-minutenblokken van \(q\) |
-| \(P_q\) | bovengrens van de PV-opwek | `pv_dc` + Envoy-bovengrens (§6.2) | idem, zie [PV-bovengrens](pv-bovengrens.md) |
+## Invoer per kwartier
 
-In de HA-implementatie komen de tellers uit de 5-minutenstatistiek van de recorder. Het kwartierverschil van een teller is de stand aan het eind van het derde 5-minutenblok van \(q\) min die aan het eind van het derde blok van \(q-1\). Een kwartier telt alleen mee als dat blok van \(q-1\) en alle drie de blokken van \(q\) aanwezig zijn; anders is het ongeldig met reden `ontbreekt`. Zie [Entiteiten en statistieken](../home-assistant/entiteiten.md) voor de configuratie.
+Het knooppunt wijst per kwartier elk kanaal toe aan zijn rol volgens de [installatiebeschrijving](../protocol/installatie.md) en maakt uit de grensmonsters stand-intervallen; zie [Klok en stand-intervallen](standen.md). Daaruit volgen per kwartier \(q\):
 
-De SoC-keuze is conservatief: een lagere SoC geeft een lagere bovengrens voor \(G\).
+| Symbool | Grootheid | Uit |
+|---|---|---|
+| \(A^{laag}\) | afname | \(\Delta_{laag}\) van de netrol `net.afname` |
+| \(T^{laag}\) | teruglevering | \(\Delta_{laag}\) van de netrol `net.teruglevering` |
+| \(C_i\) | accu \(i\) geladen | \(\Delta_{laag}\) van `accu.i.laden` |
+| \(D_i\) | accu \(i\) ontladen | \(\Delta_{laag}\) van `accu.i.ontladen` |
+| \(H_i\) | afvoer van accu \(i\) | [telescopische afvoer](standen.md#telescopische-afvoer) van `accu.i.ontladen` (een bovengrens) |
+| \(\text{soc}_i^{min}\) | laagste SoC van accu \(i\) | het minimum (sleutel 4) van `accu.i.soc` in het kwartier |
+| \(pv\) | bovengrens van de PV-opwek | [PV-bovengrens](pv-bovengrens.md) over alle velden |
 
-!!! warning "Waarom de DC-kant"
-    Bij een hybride omvormer is aan de AC-kant niet te zien welk deel van de lading uit het net kwam en welk deel rechtstreeks van DC-panelen. Daarom gebruiken de formules de DC-tellers van de batterij en tellen ze de PV-opwek (DC en AC) als bovengrens af.
+\(\Delta_{laag}\) is het kleinste verschil dat met de stand-intervallen past. Termen die bij een hogere waarde meer correctie geven (afname, teruglevering, laden, ontladen), gebruiken \(\Delta_{laag}\); de PV en de afvoer gebruiken een bovengrens.
 
-## Netlading en batterij-naar-net
+## Pot per accu
 
-Per kwartier:
-
-\[
-\mathrm{NL}_q = \min\bigl(A_q,\ \max(0,\ \Delta C_q - P_q)\bigr)
-\]
-
-\[
-\mathrm{BN}^{\ast}_q = \min\bigl(\Delta D_q,\ \max(0,\ T_q - P_q)\bigr)
-\]
-
-- **Netlading** \(\mathrm{NL}_q\): het deel van de lading dat niet uit PV kan komen, en nooit meer dan er uit het net is afgenomen.
-- **Batterij-naar-net** \(\mathrm{BN}^{\ast}_q\): het deel van de teruglevering dat niet uit PV kan komen, en nooit meer dan de batterij ontladen heeft.
-
-Omdat \(P_q\) een **bovengrens** is van de PV-opwek, vallen beide termen eerder te laag dan te hoog uit. Een te hoge PV-opgave verlaagt alleen de correctie.
-
-### Marge voor uitleesvertraging en kwantisatie (ε)
-
-De batterijtellers worden met een vertraging gelezen (tot `scan_s` = 60 s) en lopen in stappen van 0,1 kWh. Daardoor kan ontlading die in het vorige kwartier naar het huis ging, pas in dit kwartier in de teller verschijnen. Als er in dit kwartier wordt teruggeleverd, zou die verschoven ontlading ten onrechte als batterij-naar-net meetellen. De implementatie trekt daarom een marge af:
-
-\[
-\varepsilon_q = \min\bigl(\mathrm{BN}^{\ast}_q,\ \varepsilon_{\max},\ H_{q-1}\bigr),
-\qquad
-\varepsilon_{\max} = \text{stap} + P_{\text{ontlaad,max}} \cdot \frac{t_{\text{scan}}}{3600}
-\]
-
-\[
-\mathrm{BN}_q = \mathrm{BN}^{\ast}_q - \varepsilon_q
-\]
-
-Met de standaardwaarden is \(\varepsilon_{\max} = 100 + 9450 \cdot 60/3600 = 257{,}5\) Wh.
-
-- De marge is nooit groter dan wat in de vertraging past (\(\varepsilon_{\max}\)).
-- De marge is nooit groter dan het huisdeel \(H_{q-1}\) van het vorige kwartier: alleen ontlading die naar het huis ging, kan ten onrechte zijn verschoven.
-- Na een ongeldig kwartier is onbekend wat er naar het huis ging. Dan geldt de volle marge (\(H_{q-1} := \varepsilon_{\max}\)).
-
-**Waarom dit conservatief is.** \(\varepsilon_q\) gaat van batterij-naar-net af en komt daardoor bij het huisdeel (zie hieronder). Beide effecten verlagen de correctie: er is minder batterij-naar-net om te corrigeren, en de pot loopt sneller leeg. Een marge die te ruim is, kost dus hooguit correctie; een marge die te krap is, zou correctie kunnen opleveren die niet bestaat.
-
-!!! note "Verschil met het hoofdontwerp"
-    De marge ε staat niet in §6.1 van het hoofdontwerp. Ze is toegevoegd na een review van de HA-berekening, omdat HA de tellers met vertraging en grove stappen aanlevert. Of de controlebibliotheek haar ook nodig heeft, hangt af van de resolutie en tijdstempels van de firmwaretellers.
-
-## De pot met netstroom G
-
-\(G\) is de hoeveelheid netstroom (Wh) die aantoonbaar nog in de batterij zit. De pot loopt door over kwartier-, dag- en maandgrenzen heen. Er is geen verliesfactor.
-
-### Geldig kwartier
-
-De stappen worden in deze volgorde uitgevoerd:
+Elke accu \(i\) heeft een eigen pot \(G_i\): netstroom die aantoonbaar in die accu zit, als AC-energie. De potten lopen door over kwartier-, dag- en maandgrenzen heen. Per geldig kwartier:
 
 \[
 \begin{aligned}
-H_q &= \Delta D_q - \mathrm{BN}_q && \text{(huisdeel)}\\
-G &\leftarrow \max(0,\ G - H_q) && \text{(huis verbruikt eerst netstroom)}\\
-K_q &= \min(\mathrm{BN}_q,\ G) && \text{(correctie)}\\
-G &\leftarrow G - K_q\\
-G &\leftarrow \min\bigl(G + \mathrm{NL}_q,\ \mathrm{cap}_q\bigr) && \text{(netlading erbij, SoC-cap)}
+\text{naar\_net} &= \min\Bigl(\sum_i D_i,\ \max(0,\ T^{laag} - pv)\Bigr)\\
+\text{huisdeel} &= \max\Bigl(0,\ \sum_i H_i - \text{naar\_net}\Bigr)\\
+\text{overdracht} &= \begin{cases} 0 & \text{bij één accu}\\ \text{huisdeel} & \text{anders}\end{cases}\\
+\text{netlading} &= \min\Bigl(A^{laag},\ \max\bigl(0,\ \textstyle\sum_i C_i - pv - \text{overdracht}\bigr)\Bigr)
 \end{aligned}
 \]
 
-met
+- **naar\_net**: het deel van de teruglevering dat niet uit PV kan komen, en nooit meer dan de accu's ontladen hebben.
+- **huisdeel**: alles wat de accu's ontladen en niet naar het net ging, ging naar het huis of verdween als omvormerverlies.
+- **overdracht**: dekt "vechtende" accu's. Wat de ene accu naar het huis ontlaadt, kan de andere hebben geladen; dat is geen netstroom.
+- **netlading**: het deel van de lading dat niet uit PV of uit een andere accu kan komen, en nooit meer dan er uit het net is afgenomen.
 
-\[
-\mathrm{cap}_q = \max(0,\ s_q - s_{\text{reserve}}) \cdot \text{capaciteit}.
-\]
+Omdat \(pv\) een **bovengrens** is, vallen naar\_net en netlading eerder te laag dan te hoog uit. Een te hoge PV-opgave verlaagt alleen de correctie.
 
-Toelichting per stap:
+Daarna per accu, in deze volgorde:
 
-1. **Huisdeel.** Alles wat de batterij ontlaadt en niet als batterij-naar-net telt, ging naar het huis of verdween als omvormerverlies. Dat gaat eerst van de pot af. Omvormerverliezen tellen zo als huisverbruik en verlagen \(G\) met ongeveer 3–5%. Dat is bewust conservatief.
-2. **Correctie.** Van de batterij-naar-net telt alleen het deel dat in de pot zit. Batterijstroom die uit PV kwam, zit niet in de pot en levert geen correctie op.
-3. **Netlading pas na de correctie.** Netlading uit dit kwartier telt pas mee voor latere kwartieren. Laden en terugleveren in hetzelfde kwartier kunnen elkaar zo niet versterken.
-4. **SoC-cap.** De pot kan nooit meer bevatten dan er boven de reserve in de batterij zit. Ontlaadt de batterij buiten het zicht van de tellers, of meet een teller te veel lading, dan begrenst de SoC de pot.
+1. **Cap na ongeldig.** Was het vorige kwartier ongeldig, dan eerst \(G_i \le \mathrm{cap}_i\).
+2. **Huisdeel afvoeren in het slechtste geval.** Het huisdeel wordt over de accu's verdeeld, per accu ten hoogste \(H_i\), zó dat de correctie van dit kwartier zo klein mogelijk wordt. Wat daarna overblijft gaat naar de grootste \(G_i\) eerst. \(G_i \leftarrow \max(0,\ G_i - \text{deel}_i)\).
+3. **Correctie.** \(\text{correctie}_i \le \min(D_i, G_i)\) en samen ten hoogste naar\_net, eerst bij de kleinste \(G_i\). \(G_i \leftarrow G_i - \text{correctie}_i\).
+4. **Bijschrijven.** De netlading wordt verdeeld naar rato van \(C_i\) (een beleidskeuze; naar beneden afgerond op 0,001 Wh) en bijgeschreven met het rendement: \(G_i \leftarrow \min(G_i + \eta_i \cdot \text{netlading}_i,\ \mathrm{cap}_i)\).
+
+De correctie van het kwartier is de som van de correcties per accu. Netlading uit dit kwartier telt pas mee voor latere kwartieren: laden en terugleveren in hetzelfde kwartier kunnen elkaar zo niet versterken.
+
+Waarom per accu: laadt accu Z 's nachts uit het net en levert hybride H overdag PV-stroom terug terwijl Z stilstaat, dan is die teruglevering geen netstroom. Een gedeelde pot zou daar correctie geven; de pot per accu geeft 0.
+
+!!! note "Het slechtste geval bij het afvoeren"
+    "Begin bij de grootste \(G_i\)" is niet altijd het slechtste geval: een grote pot afvoeren van een accu die niet naar het net ontlaadt, verlaagt de correctie niet. Voorbeeld: accu A (pot 1 000) ontlaadde tussen 0 en 500, accu B (pot 600) precies 600, en 600 ging naar het net. Gaat het huisdeel van 500 bij A af, dan is de correctie 600; in het slechtste geval ging het huisdeel uit B en is de correctie 100. De bibliotheek probeert alle combinaties van accu's (ten hoogste 16) en neemt de laagste correctie. Bij één accu, en als er niets naar het net gaat, is de uitkomst gelijk aan "grootste eerst".
+
+!!! note "Bekend en bewust"
+    Gaat netstroom van accu A naar accu B, dan gaat de pot niet mee: een latere teruglevering uit B geeft daarvoor geen correctie. Dat is de voorzichtige kant.
 
 ### De SoC-cap
 
-- \(s_q\) is de laagste SoC in het kwartier (laagste `min` van de drie 5-minutenblokken).
-- `capaciteit` is de capaciteit waarop de SoC is gebaseerd. Rapporteert het batterijmanagement een percentage van de bruto capaciteit, dan is dat bruto capaciteit × gezondheid (SOH).
-- \(s_{\text{reserve}}\) is de ondergrens waaronder de batterij in de praktijk niet ontlaadt. Een hogere waarde dan de hardwaregrens geeft een lagere cap: de voorzichtige kant.
-- Bedrijfsgrenzen zoals "laden tot 93%" veranderen de formule niet; de cap volgt de werkelijke SoC.
-
-In het ontwerp komen `capaciteit`, `soc_reserve` en \(P_{\text{ontlaad,max}}\) uit de **registratie die de leverancier verifieert**, niet uit apparaatdata. In de HA-implementatie zijn het opties van de integratie.
-
-### Ongeldig kwartier: de vervalregel
-
-Een kwartier dat niet door de [validatie](validatie.md) komt, levert geen correctie op. De pot wordt niet op nul gezet, maar loopt leeg alsof de batterij het hele kwartier op vol vermogen naar het huis ontlaadde:
-
 \[
-K_q = 0,
-\qquad
-G \leftarrow \max\Bigl(0,\ G - P_{\text{ontlaad,max}} \cdot f_{\text{DC}} \cdot 0{,}25\ \text{h}\Bigr)
+\mathrm{cap}_i = \eta_{d,i} \cdot \max\bigl(0,\ \text{soc}_i^{min} - \text{res\_soc}_i - \text{reserve}_i\bigr) \cdot \text{capaciteit}_i
 \]
 
-Bij het volgende geldige kwartier wordt \(G\) eerst begrensd op \(\mathrm{cap}\) van dat kwartier, en daarna volgen de gewone stappen met de volle marge ε.
+- De pot kan nooit meer bevatten dan er boven de reserve in de accu zit. Ontlaadt de accu buiten het zicht van de tellers, of meet een teller te veel lading, dan begrenst de SoC de pot.
+- \(\text{soc}_i^{min}\) is de laagste SoC in het kwartier: een lagere SoC geeft een lagere cap.
+- `res_soc` is de resolutie van de SoC (de stap in procentpunt); ze gaat er voor de zekerheid af.
+- `reserve` is de ondergrens waaronder de accu in de praktijk niet ontlaadt. Een hogere waarde dan de hardwaregrens geeft een lagere cap: de voorzichtige kant.
+- `capaciteit` is de capaciteit waarop de SoC is gebaseerd. Rapporteert het batterijmanagement een percentage van de bruto capaciteit, dan is dat bruto capaciteit × gezondheid (SOH).
 
-- \(f_{\text{DC}}\) (`dc_factor`, standaard 1,1) dekt dat de DC-ontlading hoger kan liggen dan het nominale AC-vermogen \(P_{\text{ontlaad,max}}\): de omvormer verliest onderweg energie. Met de standaardwaarden is de vervalstap \(9450 \cdot 1{,}1 \cdot 0{,}25 = 2598{,}75\) Wh.
-- **Waarom dit conservatief is.** Het slechtste geval wordt aangenomen: alles wat in het ongeldige kwartier ontladen kon worden, ging naar het huis en uit de pot. Een fraudeur wint er niets mee een kwartier ongeldig te maken. Tegelijk wist één storing niet de lading van een hele nacht, wat bij een reset wel zo zou zijn.
-- De SoC-cap na het ongeldige kwartier vangt het geval dat de batterij in die tijd verder leegliep dan de vervalstap.
+Capaciteit, reserve en vermogens komen uit het [registratieblok](../protocol/installatie.md#registratieblok). Een leverancier gebruikt zijn eigen, geverifieerde waarden.
 
-!!! note "Verschil met het hoofdontwerp"
-    §6.1 van het hoofdontwerp trekt \(P_{\text{ontlaad,max}} \times 0{,}25\) h af, zonder \(f_{\text{DC}}\). De implementatie neemt de vervalstap 10% ruimer.
+### Rendement
 
-## Minuutregel
+- **DC-koppeling:** \(\eta = \eta_d = 1\); omvormerverlies telt als huisdeel.
+- **AC-koppeling:** \(\eta_i\) (net → accu → net, op de bijschrijving) en \(\eta_{d,i}\) (opgeslagen energie → AC, op de cap) uit de **η-tabel per merk en model** (`node/src/Obp.Core/Rekenen/eta.json`, met versie). Onbekend merk of nog geen datasheetwaarde: \(\eta = 0{,}85\), \(\eta_d = 0{,}92\).
+- **Gemeten rendement (V14):** het rendement over 14 dagen, \((\Sigma D + \Delta E) / \Sigma C\) naar beneden afgerond op 0,001, met \(\Delta E\) uit de SoC-verandering (een stijging telt voor \((\Delta\text{SoC} - \text{res\_soc}) \cdot \eta_d\), een daling voor \((|\Delta\text{SoC}| + \text{res\_soc})\)). Is het gemeten rendement lager dan de tabel, dan geldt het gemeten rendement, vooruit. Het verhoogt nooit. Standby-verbruik op de laadteller valt zo vanzelf weg.
 
 !!! info "Gepland"
-    De minuutregel is nog niet gebouwd. Ze heeft P1-data per minuut nodig, en die komt pas als de firmware P1 zelf uitleest (zie [Status en roadmap](../status.md)).
+    De berekening van het gemeten rendement zit in de bibliotheek, maar het knooppunt past haar nog niet toe; het rekent met de η-tabel.
 
-Zijn alle kritieke kanalen per minuut bekend (in de praktijk 's nachts, of overdag met `pv_dc` als enige PV), dan worden netlading en batterij-naar-net ook per minuut op P1 berekend en opgeteld. Het resultaat is **verplicht begrensd** door de kwartieruitkomst:
+## Ongeldig kwartier: de vervalregel
+
+Een kwartier dat niet door de [validatie](validatie.md) komt, levert geen correctie op. De potten worden niet op nul gezet, maar lopen leeg alsof elke accu het hele kwartier op vol vermogen naar het huis ontlaadde:
 
 \[
-\mathrm{NL}_q = \min\Bigl(\sum_{m} \mathrm{NL}_m,\ \mathrm{NL}_q^{\text{kwartier}}\Bigr),
-\qquad
-\mathrm{BN}_q = \min\Bigl(\sum_{m} \mathrm{BN}_m,\ \mathrm{BN}_q^{\text{kwartier}}\Bigr)
+\text{correctie} = 0, \qquad
+G_i \leftarrow \max\bigl(0,\ G_i - P_{ontlaad,i} \cdot f_i \cdot 0{,}25\ \text{h}\bigr)
 \]
 
-Door de \(\max(0,\cdot)\) per minuut kan de minuutsom op zich hoger uitvallen dan de kwartierwaarde; de begrenzing garandeert dat de uitkomst nooit hoger is dan de kwartiermethode. Wat de minuutregel wel oplevert: laden en ontladen binnen één kwartier maskeren elkaar niet meer, zodat de uitkomst lager en preciezer kan worden.
+met \(P_{ontlaad,i}\) het AC-ontlaadvermogen uit de registratie, en \(f_i = 1{,}1\) bij DC-tellers (de DC-ontlading kan hoger liggen dan het nominale AC-vermogen) en 1,0 bij AC-tellers. De telescopische afvoer begint opnieuw, en bij het volgende geldige kwartier geldt eerst de cap na ongeldig.
 
-## Startmoment
+- **Waarom dit conservatief is.** Het slechtste geval wordt aangenomen: alles wat in het ongeldige kwartier ontladen kon worden, ging naar het huis en uit de pot. Een fraudeur wint er niets mee een kwartier ongeldig te maken. Tegelijk wist één storing niet de lading van een hele nacht, wat bij een reset wel zo zou zijn.
+- De SoC-cap na het ongeldige kwartier vangt het geval dat de accu in die tijd verder leegliep dan de vervalstap.
+- Een herstart van één meetapparaat kost zo een volle vervalstap; met meer apparaten is die kans groter. Dat is bewust.
 
-- De echte reeks begint op **2027-01-01 00:00 lokale tijd** met \(G = 0\). Stroom van vóór die datum viel onder de saldering en levert geen correctie op.
-- De HA-implementatie rekent vóór die datum een **proefreeks** vanaf het eerste kwartier met recorderdata (zo ver als de 5-minutenstatistiek teruggaat, ruim 30 dagen). Die reeks is gemarkeerd als proef, begint ook met \(G = 0\), en telt niet mee in de totalen van 2027. Op 2027-01-01 00:00 begint \(G\) opnieuw op 0.
+## Begin van de reeks
+
+De potten beginnen op 0 in het eerste kwartier van een installatie (de vroegste `geldig_vanaf` van haar beschrijving). Verandert de accuconfiguratie (een kritieke [wissel](../protocol/installatie.md#wissel-van-versie)), dan begint de pot opnieuw op 0: de nieuwe accurol kan een andere fysieke accu zijn.
+
+Stroom van vóór 1 januari 2027 viel onder de saldering en levert voor de belasting geen correctie op.
+
+## Voorlopig en definitief
+
+Een kwartier is **voorlopig** zolang er nog records kunnen komen die ertoe doen, en wordt daarna **definitief**:
+
+\[
+q_{einde} + \Bigl\lceil \tfrac{\text{vertraging} + \text{verversing}}{900} \Bigr\rceil \cdot 900 + 900 + 600\ \text{s}
+\]
+
+met het maximum over de kritieke kanalen, en uiterlijk 48 uur na het einde. Zonder vertraging is dat 25 minuten. Voor een Envoy (vertraging 1 200 s, verversing 900 s) is het 4 200 s, 70 minuten.
+
+De termijn is **monotoon**: een kwartier rust op de pot van het vorige, dus
+
+\[
+\text{termijn}_{eff}(q) = \max\bigl(\text{termijn}(q),\ \text{termijn}_{eff}(q-1)\bigr)
+\]
+
+en dat is `definitief_op` in de lees-API. Vertraging en verversing komen alleen uit records en apparaatbeschrijvingen die vóór de termijn zelf binnen waren; een te laat record kan de termijn niet meer verlengen. Een definitief kwartier verandert nooit meer: niet door een laat record, niet door een nieuwe η-tabel en niet door een nieuwe versie van de bibliotheek. Zie [Voorlopig en definitief](../knooppunt/lees-api.md#voorlopig-en-definitief) voor hoe het knooppunt dat doet.
 
 ## Uitvoer
 
-Per kwartier legt de implementatie vast:
+Per kwartier: nacht, geldig en reden, pv en de bron per veld, afname, teruglevering, naar\_net, huisdeel, overdracht, netlading, correctie, de termen voor de [maandmethode](maandmethode.md) (`nl_maand`, `bn_maand`), en per accu \(C_i\), \(D_i\), \(H_i\), \(\mathrm{cap}_i\), het afgevoerde deel, de correctie, de toegedeelde netlading, \(G_i\) en de afvoerstand \(M_i\). Totalen: correctie (nacht en dag apart), netlading, naar\_net, het aantal ongeldige kwartieren en de maandmethode per kalendermaand.
 
-| Veld | Betekenis |
-|---|---|
-| `afname`, `terug`, `geladen`, `ontladen`, `soc_min` | invoer (Wh, SoC als fractie) |
-| `pv_max`, `pv_bron` | PV-bovengrens en hoe die bepaald is (zie [PV-bovengrens](pv-bovengrens.md)) |
-| `nacht` | zekerheidsniveau: nacht of dag (zie [Validatie en zekerheid](validatie.md)) |
-| `geldig`, `reden` | uitkomst van de validatie |
-| `netlading`, `naar_net`, `huisdeel`, `eps` | de tussentermen \(\mathrm{NL}_q\), \(\mathrm{BN}_q\), \(H_q\), \(\varepsilon_q\) |
-| `correctie` | \(K_q\) |
-| `g` | \(G\) na dit kwartier |
-| `nl_maand`, `bn_maand` | termen voor de [maandmethode](maandmethode.md) |
-| `voorlopig`, `proef` | nog niet definitief; proefreeks van vóór 2027 |
-
-Per periode (dag, maand, jaar) volgen de sommen: correctie totaal, nacht en dag apart, netlading, batterij-naar-net, de maandmethode ter vergelijking, het aantal ongeldige kwartieren, en het voorlopige deel. Het bedrag aan te veel betaalde energiebelasting is
+Het bedrag aan te veel betaalde energiebelasting is
 
 \[
-\text{bedrag} = \frac{\sum K_q}{1000} \cdot \text{EB-tarief}
+\text{bedrag} = \frac{\sum \text{correctie}}{1000} \cdot \text{EB-tarief}
 \]
 
-met een instelbaar tarief (standaard € 0,1065 per kWh inclusief btw, het tarief voor 2027).
-
-**Definitief en voorlopig.** Een kwartier wordt definitief zodra de PV-stand van \(q+k\) afgelezen had kunnen zijn: einde van \(q+k\) plus 10 minuten (zie [PV-bovengrens](pv-bovengrens.md)). Tot die tijd rekent de implementatie het kwartier voorlopig door, met de nominale PV-grens waar standen ontbreken, en rekent het bij de volgende run opnieuw vanaf de laatste definitieve \(G\). Definitieve kwartieren worden niet meer herberekend.
-
-## Parameters
-
-| Parameter | Code | Standaard | Gebruik |
-|---|---|---|---|
-| capaciteit | `capaciteit_wh` | 48 000 Wh | SoC-cap |
-| \(s_{\text{reserve}}\) | `soc_reserve` | 0,12 | SoC-cap |
-| \(P_{\text{ontlaad,max}}\) | `p_ontlaad_max_w` | 9 450 W | vervalregel, ε, drempel te-groot |
-| aansluitwaarde | `p_net_max_w` | 17 250 W | drempel te-groot |
-| \(f_{\text{DC}}\) | `dc_factor` | 1,1 | vervalregel, drempel te-groot |
-| \(t_{\text{scan}}\) | `scan_s` | 60 s | ε, drempel te-groot |
-| stap | `stap_wh` | 100 Wh | ε, drempel te-groot |
-| AC-nominaal PV | `ac_nominaal_w` | 3 800 W | nominale PV-grens |
-| \(L\) | `rapportage_l_s` | 1 200 s | PV-bovengrens |
-| \(f\) | `f_maand` | 1,10 | maandmethode |
-| EB-tarief | `eb_per_kwh` | € 0,1065 | bedrag |
-
-De standaardwaarden zijn die van de referentie-installatie; elke installatie stelt ze zelf in.
+met het tarief per kWh inclusief btw (voor 2027 € 0,1065).
 
 ## Rekenvoorbeeld
 
-Dit is scenario 1 uit de testvectoren (`testvectors/correctie/scenarios.json`): een nacht waarin de batterij uit het net laadt, teruglevert, het huis voedt en daarna weer teruglevert. Standaardparameters, start \(G = 0\), alle kwartieren nacht (dus \(P_q = 0\)) en geldig.
+Eén DC-accu van 48 kWh (reserve 12 %, `res_soc` 0, \(\eta = \eta_d = 1\)), geen zonnepanelen, een nacht in januari. Alle standen zijn exact (intervallen zonder breedte), start \(G = 0\). Dit is het laatste pot-geval in `testvectors/v1/correctie.json`.
 
-**Invoer** (Wh):
+**Invoer** (Wh, SoC in %):
 
-| Kwartier (lokaal, 1 jan 2027) | \(A_q\) | \(T_q\) | \(\Delta C_q\) | \(\Delta D_q\) | \(s_q\) |
+| Kwartier (UTC, 1 jan 2027) | \(A\) | \(T\) | \(C\) | \(D\) | \(\text{soc}^{min}\) |
 |---|---:|---:|---:|---:|---:|
-| 00:00 | 2 000 | 0 | 1 900 | 0 | 0,50 |
-| 00:15 | 2 000 | 0 | 1 900 | 0 | 0,52 |
-| 00:30 | 0 | 1 500 | 0 | 1 700 | 0,45 |
-| 00:45 | 0 | 0 | 0 | 500 | 0,44 |
-| 01:00 | 0 | 1 000 | 0 | 1 200 | 0,42 |
+| 00:00 | 2 000 | 0 | 1 900 | 0 | 50 |
+| 00:15 | 2 000 | 0 | 1 900 | 0 | 52 |
+| 00:30 | 0 | 1 500 | 0 | 1 700 | 45 |
+| 00:45 | 0 | 0 | 0 | 500 | 44 |
+| 01:00 | 0 | 1 000 | 0 | 1 200 | 42 |
 
 **Uitkomst** (Wh):
 
-| Kwartier | \(\mathrm{NL}_q\) | \(\varepsilon_q\) | \(\mathrm{BN}_q\) | \(H_q\) | \(K_q\) | \(G\) na |
+| Kwartier | netlading | naar\_net | \(H\) | huisdeel | correctie | \(G\) na |
 |---|---:|---:|---:|---:|---:|---:|
 | 00:00 | 1 900 | 0 | 0 | 0 | 0 | 1 900 |
 | 00:15 | 1 900 | 0 | 0 | 0 | 0 | 3 800 |
-| 00:30 | 0 | 0 | 1 500 | 200 | 1 500 | 2 100 |
-| 00:45 | 0 | 0 | 0 | 500 | 0 | 1 600 |
-| 01:00 | 0 | 257,5 | 742,5 | 457,5 | 742,5 | 400 |
-| **Totaal** | **3 800** | | **2 242,5** | | **2 242,5** | |
+| 00:30 | 0 | 1 500 | 1 700 | 200 | 1 500 | 2 100 |
+| 00:45 | 0 | 0 | 500 | 500 | 0 | 1 600 |
+| 01:00 | 0 | 1 000 | 1 200 | 200 | 1 000 | 400 |
+| **Totaal** | **3 800** | **2 500** | | | **2 500** | |
 
 Uitgewerkt:
 
-- **00:00 en 00:15.** \(\mathrm{NL} = \min(2000, \max(0, 1900 - 0)) = 1900\). De SoC-cap is ruim (\((0{,}50 - 0{,}12) \cdot 48\,000 = 18\,240\)), dus \(G\) groeit naar 1 900 en daarna 3 800.
-- **00:30.** \(\mathrm{BN}^{\ast} = \min(1700, 1500) = 1500\). Het vorige huisdeel was 0, dus \(\varepsilon = 0\). Huisdeel \(H = 1700 - 1500 = 200\): \(G = 3800 - 200 = 3600\). Correctie \(K = \min(1500, 3600) = 1500\), \(G = 2100\).
-- **00:45.** Alleen ontlading naar het huis: \(H = 500\), \(G = 1600\), geen correctie.
-- **01:00.** \(\mathrm{BN}^{\ast} = \min(1200, 1000) = 1000\). Het vorige kwartier ging 500 Wh naar het huis; een deel daarvan kan door de uitleesvertraging in dit kwartier zijn beland. \(\varepsilon = \min(1000, 257{,}5, 500) = 257{,}5\), dus \(\mathrm{BN} = 742{,}5\) en \(H = 1200 - 742{,}5 = 457{,}5\). \(G = 1600 - 457{,}5 = 1142{,}5\); \(K = \min(742{,}5, 1142{,}5) = 742{,}5\); \(G = 400\).
+- **00:00 en 00:15.** \(\text{netlading} = \min(2000, \max(0, 1900 - 0)) = 1900\). De cap is ruim (\((50 - 0 - 12)\,\% \cdot 48\,000 = 18\,240\)), dus \(G\) groeit naar 1 900 en daarna 3 800.
+- **00:30.** \(\text{naar\_net} = \min(1700, 1500) = 1500\). Huisdeel \(= 1700 - 1500 = 200\): \(G = 3800 - 200 = 3600\). Correctie \(= \min(1500, 1700, 3600) = 1500\), \(G = 2100\).
+- **00:45.** Alleen ontlading naar het huis: huisdeel 500, \(G = 1600\), geen correctie.
+- **01:00.** \(\text{naar\_net} = \min(1200, 1000) = 1000\), huisdeel 200, \(G = 1400\); correctie 1 000; \(G = 400\).
 
-Van de 3 800 Wh netlading is 2 242,5 Wh aantoonbaar zonder verbruik in huis teruggeleverd. Met het standaardtarief is dat \(2{,}2425 \cdot 0{,}1065 \approx\) € 0,24 aan te veel betaalde energiebelasting. De [maandmethode](maandmethode.md) komt voor dezelfde kwartieren op \(\min(3800,\ 1{,}10 \cdot 2500) = 2750\) Wh.
+Van de 3 800 Wh netlading is 2 500 Wh aantoonbaar zonder verbruik in huis teruggeleverd. Met het tarief voor 2027 is dat \(2{,}5 \cdot 0{,}1065 \approx\) € 0,27 aan te veel betaalde energiebelasting. De [maandmethode](maandmethode.md) komt voor dezelfde kwartieren op \(\min(3800,\ 1{,}10 \cdot 2500) = 2750\) Wh.
 
-De andere scenario's in de testvectoren dekken af: laden uit PV dat geen correctie geeft, een ongeldig kwartier met vervalregel en SoC-cap, de geldigheidsregels, en de overgang van proefreeks naar 2027.
-
-## Invarianten
-
-De tests controleren naast de scenario's op 200 willekeurige dagen van 96 kwartieren dat altijd geldt:
-
-- \(0 \le K_q \le \mathrm{BN}_q \le \Delta D_q\): nooit meer correctie dan wat de batterij naar het net stuurde;
-- \(\mathrm{NL}_q \le A_q\);
-- \(0 \le G \le \mathrm{cap}_q\) na elk geldig kwartier;
-- \(\sum K_q \le \sum \mathrm{NL}_q\) over elke reeks: nooit meer correctie dan er netlading was.
-
-## Verschillen tussen ontwerp en implementatie
-
-| Onderwerp | Hoofdontwerp (§6.1) | Huidige implementatie (HA) |
-|---|---|---|
-| Afname en teruglevering | P4 | P1-tellers uit HA; niet controleerbaar voor een leverancier |
-| Batterijtellers | DC-kanalen uit OBP-records | batterijtellers uit HA |
-| Marge ε | niet aanwezig | afgetrokken van batterij-naar-net |
-| Vervalstap | \(P_{\text{ontlaad,max}} \times 0{,}25\) h | \(P_{\text{ontlaad,max}} \times 1{,}1 \times 0{,}25\) h |
-| Minuutregel | onderdeel van de regels | niet gebouwd (gepland) |
-| Nacht | KNMI-instraling ≈ 0 | zonnehoogte onder −3° (zie [PV-bovengrens](pv-bovengrens.md)) |
-| Registratiewaarden | geverifieerd door de leverancier | opties van de integratie |
-| Validatie | V1–V11 | een deel, zie [Validatie en zekerheid](validatie.md) |
-
-De HA-berekening is daarom **voorlopig**: ze laat de orde van grootte zien en test de rekenregels op echte data, maar is geen bewijs voor een leverancier.
+De andere pot-gevallen in de testvectoren dekken onder meer af: twee apparaten met klokafwijking, vechtende accu's, een AC-accu met η, een installatie zonder PV, een dagteller met reset, een stilstaande teller over 12 uur, een Envoy-kwartier, verval na een ongeldig kwartier en het slechtste geval bij het afvoeren.

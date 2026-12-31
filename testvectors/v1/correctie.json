@@ -8183,6 +8183,402 @@
           "2027-01": 2750
         }
       }
+    },
+    {
+      "naam": "slechtste geval begrensd door H − w",
+      "toelichting": "Twee DC-accu's: A (pot 2 000) ontlaadde tussen 0 en 700 (interval), B (pot 1 000) tussen 600 en 700; 600 ging naar het net. In het slechtste geval komt het huisdeel eerst uit B, maar B kan niet meer huisdeel dragen dan H_B: de ruimte k_B = H_B − w_B (300) is kleiner dan min(D_B, G_B) (600).",
+      "installatie": {
+        "accus": [
+          {
+            "koppeling": "dc",
+            "capaciteit_wh": 10000,
+            "reserve_pct": 10,
+            "res_soc_pct": 1,
+            "p_ontlaad_w": 5000,
+            "p_laad_w": 5000,
+            "eta": 1,
+            "eta_d": 1
+          },
+          {
+            "koppeling": "dc",
+            "capaciteit_wh": 10000,
+            "reserve_pct": 10,
+            "res_soc_pct": 1,
+            "p_ontlaad_w": 5000,
+            "p_laad_w": 5000,
+            "eta": 1,
+            "eta_d": 1
+          }
+        ],
+        "pv_velden": [],
+        "p_net_max_w": null,
+        "klok_max_ms": 2000,
+        "f_maand": 1.1
+      },
+      "start": {
+        "accus": [
+          {
+            "g": 2000,
+            "m": null
+          },
+          {
+            "g": 1000,
+            "m": null
+          }
+        ],
+        "cap_na_ongeldig": false
+      },
+      "kwartieren": [
+        {
+          "in": {
+            "period_start_ms": 1798761600000,
+            "maand": "2027-01",
+            "afname": {
+              "begin": {
+                "lo": 0,
+                "hi": 0
+              },
+              "eind": {
+                "lo": 0,
+                "hi": 0
+              },
+              "reden": null
+            },
+            "teruglevering": {
+              "begin": {
+                "lo": 0,
+                "hi": 0
+              },
+              "eind": {
+                "lo": 600,
+                "hi": 600
+              },
+              "reden": null
+            },
+            "accus": [
+              {
+                "laden": {
+                  "begin": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "eind": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "reden": null
+                },
+                "ontladen": {
+                  "begin": {
+                    "lo": 0,
+                    "hi": 700
+                  },
+                  "eind": {
+                    "lo": 700,
+                    "hi": 700
+                  },
+                  "reden": null
+                },
+                "soc_min_pct": 60
+              },
+              {
+                "laden": {
+                  "begin": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "eind": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "reden": null
+                },
+                "ontladen": {
+                  "begin": {
+                    "lo": 0,
+                    "hi": 100
+                  },
+                  "eind": {
+                    "lo": 700,
+                    "hi": 700
+                  },
+                  "reden": null
+                },
+                "soc_min_pct": 60
+              }
+            ],
+            "pv": [],
+            "klok_onzekerheid_ms": 0,
+            "knmi_instraling_nul": false,
+            "nieuwe_epoch": false,
+            "reden": null
+          },
+          "uit": {
+            "period_start_ms": 1798761600000,
+            "maand": "2027-01",
+            "nacht": true,
+            "geldig": true,
+            "reden": null,
+            "pv": 0,
+            "pv_bronnen": [],
+            "afname": 0,
+            "terug": 600,
+            "naar_net": 600,
+            "huisdeel": 800,
+            "overdracht": 800,
+            "netlading": 0,
+            "correctie": 300,
+            "nl_maand": 0,
+            "bn_maand": 600,
+            "accus": [
+              {
+                "c": 0,
+                "d": 0,
+                "h": 700,
+                "cap": 4900,
+                "deel": 100,
+                "correctie": 0,
+                "netlading": 0,
+                "g": 1900,
+                "m": 700
+              },
+              {
+                "c": 0,
+                "d": 600,
+                "h": 700,
+                "cap": 4900,
+                "deel": 700,
+                "correctie": 300,
+                "netlading": 0,
+                "g": 0,
+                "m": 700
+              }
+            ]
+          }
+        }
+      ],
+      "totaal": {
+        "correctie": 300,
+        "nacht": 300,
+        "dag": 0,
+        "netlading": 0,
+        "naar_net": 600,
+        "kwartieren": 1,
+        "ongeldig": 0,
+        "maandmethode": 0,
+        "maandmethode_per_maand": {
+          "2027-01": 0
+        }
+      }
+    },
+    {
+      "naam": "netlading naar rato, naar beneden afgerond",
+      "toelichting": "Overdag: 300 uit het net, 200 DC-PV; A laadt 100, B 200. De netlading 100 wordt naar rato van de lading verdeeld (1 : 2) en per accu naar beneden afgerond op 0,001 Wh, zodat de som nooit boven de netlading uitkomt.",
+      "installatie": {
+        "accus": [
+          {
+            "koppeling": "dc",
+            "capaciteit_wh": 10000,
+            "reserve_pct": 10,
+            "res_soc_pct": 1,
+            "p_ontlaad_w": 5000,
+            "p_laad_w": 5000,
+            "eta": 1,
+            "eta_d": 1
+          },
+          {
+            "koppeling": "dc",
+            "capaciteit_wh": 10000,
+            "reserve_pct": 10,
+            "res_soc_pct": 1,
+            "p_ontlaad_w": 5000,
+            "p_laad_w": 5000,
+            "eta": 1,
+            "eta_d": 1
+          }
+        ],
+        "pv_velden": [
+          {
+            "koppeling": "dc",
+            "nominaal_w": 5000
+          }
+        ],
+        "p_net_max_w": null,
+        "klok_max_ms": 2000,
+        "f_maand": 1.1
+      },
+      "start": {
+        "accus": [
+          {
+            "g": 0,
+            "m": null
+          },
+          {
+            "g": 0,
+            "m": null
+          }
+        ],
+        "cap_na_ongeldig": false
+      },
+      "kwartieren": [
+        {
+          "in": {
+            "period_start_ms": 1798801200000,
+            "maand": "2027-01",
+            "afname": {
+              "begin": {
+                "lo": 0,
+                "hi": 0
+              },
+              "eind": {
+                "lo": 300,
+                "hi": 300
+              },
+              "reden": null
+            },
+            "teruglevering": {
+              "begin": {
+                "lo": 0,
+                "hi": 0
+              },
+              "eind": {
+                "lo": 0,
+                "hi": 0
+              },
+              "reden": null
+            },
+            "accus": [
+              {
+                "laden": {
+                  "begin": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "eind": {
+                    "lo": 100,
+                    "hi": 100
+                  },
+                  "reden": null
+                },
+                "ontladen": {
+                  "begin": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "eind": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "reden": null
+                },
+                "soc_min_pct": 60
+              },
+              {
+                "laden": {
+                  "begin": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "eind": {
+                    "lo": 200,
+                    "hi": 200
+                  },
+                  "reden": null
+                },
+                "ontladen": {
+                  "begin": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "eind": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "reden": null
+                },
+                "soc_min_pct": 60
+              }
+            ],
+            "pv": [
+              {
+                "dc": {
+                  "begin": {
+                    "lo": 0,
+                    "hi": 0
+                  },
+                  "eind": {
+                    "lo": 200,
+                    "hi": 200
+                  },
+                  "reden": null
+                },
+                "ac": null
+              }
+            ],
+            "klok_onzekerheid_ms": 0,
+            "knmi_instraling_nul": false,
+            "nieuwe_epoch": false,
+            "reden": null
+          },
+          "uit": {
+            "period_start_ms": 1798801200000,
+            "maand": "2027-01",
+            "nacht": false,
+            "geldig": true,
+            "reden": null,
+            "pv": 200,
+            "pv_bronnen": [
+              "teller"
+            ],
+            "afname": 300,
+            "terug": 0,
+            "naar_net": 0,
+            "huisdeel": 0,
+            "overdracht": 0,
+            "netlading": 100,
+            "correctie": 0,
+            "nl_maand": 300,
+            "bn_maand": 0,
+            "accus": [
+              {
+                "c": 100,
+                "d": 0,
+                "h": 0,
+                "cap": 4900,
+                "deel": 0,
+                "correctie": 0,
+                "netlading": 33.333,
+                "g": 33.333,
+                "m": 0
+              },
+              {
+                "c": 200,
+                "d": 0,
+                "h": 0,
+                "cap": 4900,
+                "deel": 0,
+                "correctie": 0,
+                "netlading": 66.666,
+                "g": 66.666,
+                "m": 0
+              }
+            ]
+          }
+        }
+      ],
+      "totaal": {
+        "correctie": 0,
+        "nacht": 0,
+        "dag": 0,
+        "netlading": 100,
+        "naar_net": 0,
+        "kwartieren": 1,
+        "ongeldig": 0,
+        "maandmethode": 0,
+        "maandmethode_per_maand": {
+          "2027-01": 0
+        }
+      }
     }
   ]
 }

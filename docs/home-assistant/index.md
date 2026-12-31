@@ -1,13 +1,13 @@
 # Home Assistant-integratie
 
-De integratie `obp` haalt kwartierwaarden van je eigen [knooppunt](../knooppunt/index.md) naar Home Assistant: sensoren, uurstatistieken voor het Energy-dashboard en twee kaarten. Ze kan daarnaast een voorlopige correctie voor te veel betaalde energiebelasting berekenen. De integratie leest alleen; ze speelt geen rol in de bewijsketen.
+De integratie `obp` haalt kwartierwaarden van je eigen [knooppunt](../knooppunt/index.md) naar Home Assistant: sensoren, uurstatistieken voor het Energy-dashboard en twee kaarten. In een aparte correctie-entry toont ze daarnaast de [correctie](correctie.md) voor te veel betaalde energiebelasting. De integratie leest alleen; ze speelt geen rol in de bewijsketen.
 
 ## Rol: alleen lezen
 
 ```mermaid
 flowchart LR
     ESP[Meetkastje] -- apparaattoken<br/>POST /v1/records --> N[Knooppunt]
-    HA[Home Assistant<br/>integratie obp] -- lezer-token, alleen GET<br/>/v1/devices, /v1/devices/…/quarters --> N
+    HA[Home Assistant<br/>integratie obp] -- lezer-token, alleen GET<br/>/v1/devices, /v1/devices/…/quarters,<br/>/v1/installaties/…/kwartieren --> N
     HA --> S[Sensoren en<br/>statistieken]
     HA --> K[Kaarten]
 ```
@@ -29,7 +29,7 @@ flowchart LR
 
 2. Kopieer de map `homeassistant/custom_components/obp` uit de repository naar `<config>/custom_components/obp` en herstart Home Assistant.
 
-3. Voeg de integratie toe via **Instellingen → Apparaten en diensten → Integratie toevoegen → OBP**.
+3. Voeg de integratie toe via **Instellingen → Apparaten en diensten → Integratie toevoegen → OBP** en kies **OBP-knooppunt**. Een [correctie](correctie.md) voeg je daarna op dezelfde manier toe, met **Correctie te veel betaalde energiebelasting**.
 
 De integratie heeft geen extra Python-pakketten nodig en levert de kaarten zelf uit. Je hoeft geen Lovelace-resource toe te voegen.
 
@@ -38,7 +38,7 @@ De integratie heeft geen extra Python-pakketten nodig en levert de kaarten zelf 
 
 ## Instellen (config flow)
 
-De flow heeft drie stappen.
+Na de keuze **OBP-knooppunt** heeft de flow drie stappen.
 
 **1. Adres.** Vul het adres van het knooppunt in, bijvoorbeeld `https://obp.example.net:8443`: alleen schema, host en poort, zonder pad. De integratie maakt een TLS-verbinding zonder iets te versturen en leest de pin van het certificaat. Vervang een eventueel voorgevuld adres door dat van je eigen knooppunt.
 
@@ -90,11 +90,11 @@ Is het certificaat bewust vervangen, gebruik dan **Herconfigureren** en vul de n
 
 ### Opties
 
-De opties (**Configureren** bij de integratie) gaan over de voorlopige correctie: welke Home Assistant-entiteiten de bronnen zijn en de registratiewaarden van de batterij. Een wijziging herlaadt de integratie. Zie [Voorlopige correctie](correctie.md#opties).
+Een knooppunt-entry heeft geen opties. Alleen een knooppunt-entry die zelf een correctie bevat, heeft **Configureren**: daar wijzig je die correctie of verplaats je haar naar een eigen correctie-entry; zie [Correctie in een knooppunt-entry verplaatsen](correctie.md#correctie-in-een-knooppunt-entry-verplaatsen). De instellingen van een correctie-entry staan bij die entry onder **Configureren**. **Herconfigureren** geldt alleen voor een knooppunt-entry.
 
 ### Diagnostiek
 
-Via **Diagnostiek downloaden** krijg je een JSON-bestand met de instellingen (token en pins weggelaten), de `store_id`, of de laatste update gelukt is, en per apparaat de samenvatting van het knooppunt, het aantal items in de werkset en het aantal delta's per kanaal.
+Via **Diagnostiek downloaden** krijg je een JSON-bestand met de instellingen (token en pins weggelaten), de `store_id`, of de laatste update gelukt is, en per apparaat de samenvatting van het knooppunt, het aantal items in de werkset en het aantal delta's per kanaal. Bij een correctie-entry bevat het bestand de instellingen, de modus, de totalen, het aantal voorlopige kwartieren en de laatste fout.
 
 ## Ophalen
 
@@ -106,6 +106,6 @@ Via **Diagnostiek downloaden** krijg je een JSON-bestand met de instellingen (to
 ## Zie ook
 
 - [Entiteiten en statistieken](entiteiten.md)
-- [Voorlopige correctie](correctie.md)
+- [Correctie](correctie.md)
 - [Kaarten](kaarten.md)
 - [Lees-API van het knooppunt](../knooppunt/lees-api.md)

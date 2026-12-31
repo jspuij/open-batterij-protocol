@@ -8,7 +8,7 @@ Een **installatie** is één aansluiting (één P1-meter) met één of meer meet
 Beide zijn deterministische CBOR volgens de [CBOR-regels](records.md#cbor-regels) (geen floats: een breuk is `[teller, noemer]`). Het knooppunt bewaart elke versie met de SHA-256 over de exacte bytes. Elk gecombineerd kwartier noemt de versie en de hash van beide documenten waaronder het is berekend.
 
 !!! info "Status"
-    Fase K2 van de v1-bouw. Het knooppunt bewaart en gebruikt deze documenten; je maakt ze met de [CLI of de schrijf-API](../knooppunt/configuratie.md#installaties).
+    Gebouwd. Het knooppunt bewaart en gebruikt deze documenten; je maakt ze met de [CLI of de schrijf-API](../knooppunt/configuratie.md#installaties).
 
 ## Versies en `geldig_vanaf`
 
@@ -21,7 +21,7 @@ Een installatie heeft een lijst versies van beide documenten. Elke versie heeft:
 | `geldig_vanaf` | Unix-seconden, **op een kwartiergrens**, en minstens **aanmaken + 1 kwartier** (naar boven afgerond op een kwartiergrens). Niets werkt met terugwerkende kracht. |
 | `aangemaakt` | Unix-ms van het knooppunt. |
 
-`geldig_vanaf` staat **niet** in de CBOR maar is een eigenschap van de versie. Zo heeft dezelfde inhoud altijd dezelfde hash, en heeft de [impliciete v0-beschrijving](#impliciete-v0-beschrijving) één vaste hash.
+`geldig_vanaf` staat **niet** in de CBOR maar is een eigenschap van de versie. Zo heeft dezelfde inhoud altijd dezelfde hash.
 
 Voor kwartier `q` geldt de versie met de grootste `geldig_vanaf ≤ q`; bij gelijke `geldig_vanaf` de hoogste `versie`. Versies worden nooit gewijzigd of verwijderd (de tabellen weigeren `UPDATE` en `DELETE`).
 
@@ -31,7 +31,7 @@ Voor kwartier `q` geldt de versie met de grootste `geldig_vanaf ≤ q`; bij geli
 
 | Sleutel | Naam | CBOR-type | Regel |
 |---|---|---|---|
-| 0 | `versie` | uint | `1`. `0` alleen voor de [impliciete v0-beschrijving](#impliciete-v0-beschrijving). Hoger: onbekend, geweigerd. |
+| 0 | `versie` | uint | `1`. Een hogere waarde is onbekend en wordt geweigerd. |
 | 2 | `ean` | tekst | Optioneel. EAN-code van de aansluiting, ten hoogste 64 tekens. |
 | 3 | `meter_id` | tekst | Optioneel. Moet gelijk zijn aan `meter_id` van de registratie, anders is elk kwartier `config`-ongeldig. |
 | 4 | `apparaten` | array van tekst | `device_id`'s van de meetapparaten, **oplopend gesorteerd** (bytewise), zonder dubbele. Elk apparaat moet aan de installatie gekoppeld zijn. |
@@ -45,7 +45,7 @@ Alle sleutels behalve 2, 3, 7, 8 en 9 zijn verplicht. Een map met een onbekende 
 
 ### Kanaalverwijzing
 
-`[device_id, kanaal-id]`: een array van tekst en uint. Het kanaal-id is de sleutel in `kanalen` (sleutel 32) van de [apparaatbeschrijving](records-v1.md#kanaalbeschrijving) van dat apparaat.
+`[device_id, kanaal-id]`: een array van tekst en uint. Het kanaal-id is de sleutel in `kanalen` (sleutel 32) van de [apparaatbeschrijving](records.md#kanaalbeschrijving) van dat apparaat.
 
 ### Structuurregels
 
@@ -92,16 +92,16 @@ De CLI en de schrijf-API lezen de beschrijving als JSON en slaan de canonieke CB
 }
 ```
 
-`geldig_vanaf` is optioneel; zonder geldt het vroegst mogelijke moment (aanmaken + 1 kwartier, op een kwartiergrens). `{"impliciet_v0": true}` (eventueel met `geldig_vanaf`) kiest de [impliciete v0-beschrijving](#impliciete-v0-beschrijving).
+`geldig_vanaf` is optioneel; zonder geldt het vroegst mogelijke moment (aanmaken + 1 kwartier, op een kwartiergrens).
 
 ## Registratieblok
 
 | Sleutel | Naam | CBOR-type | Regel |
 |---|---|---|---|
 | 0 | `versie` | uint | `1`. |
-| 2 | `meter_id` | tekst | Meter-id van de P1-meter. Nodig voor v1-installaties: zonder is elk kwartier `config`-ongeldig. |
+| 2 | `meter_id` | tekst | Meter-id van de P1-meter. Zonder is elk kwartier `config`-ongeldig. |
 | 3 | `aansluitwaarde_w` | getal | Aansluitwaarde in W (> 0). Bovengrens voor de netlading per kwartier. |
-| 4 | `accus` | array van map | Per accu, in de volgorde van oplopende instantie in de beschrijving: `{0: koppeling, 1: capaciteit_wh, 2: reserve_pct, 3: res_soc_pct, 4: p_ontlaad_w, 5: p_laad_w, 6: merk, 7: model}`. Merk en model (tekst) zijn optioneel en kiezen de η uit de [η-tabel](../rekenregels/v1.md#rendement). |
+| 4 | `accus` | array van map | Per accu, in de volgorde van oplopende instantie in de beschrijving: `{0: koppeling, 1: capaciteit_wh, 2: reserve_pct, 3: res_soc_pct, 4: p_ontlaad_w, 5: p_laad_w, 6: merk, 7: model}`. Merk en model (tekst) zijn optioneel en kiezen de η uit de [η-tabel](../rekenregels/index.md#rendement). |
 | 5 | `pv` | array van map | Per PV-veld, in de volgorde van oplopende instantie: `{0: koppeling, 1: nominaal_w}`. |
 | 6 | `klok_max_ms` | getal | Optioneel. Grootste toegestane klokonzekerheid (standaard 2 000 ms). |
 
@@ -127,32 +127,6 @@ Aantal en koppeling van accu's en PV-velden moeten gelijk zijn aan die in de bes
 
 In JSON mag een getal een decimaal getal zijn; het knooppunt slaat het exact op als breuk.
 
-## Impliciete v0-beschrijving
-
-Een v0-meetkastje (`obp-…`) stuurt kanalen met vaste namen in plaats van een apparaatbeschrijving. Voor zo'n installatie met precies **één** gekoppeld v0-apparaat is er een ingebouwde beschrijving met `versie` 0. Daarin staat de plaatshouder `"v0"` voor het ene gekoppelde v0-apparaat. De bytes, en dus de hash, liggen vast:
-
-```text
-sha256 = 72a8c20ea9209e6b139fa731e00371c7da7803ba4dea8e16b1c0e8f025305ce4
-```
-
-| v0-kanaal | Kanaal-id | Rol |
-|---|---|---|
-| `p1_import` | 1 | `net.afname` |
-| `p1_export` | 2 | `net.teruglevering` |
-| `bat_charge_dc` | 3 | `accu.0.laden` (DC) |
-| `bat_discharge_dc` | 4 | `accu.0.ontladen` (DC) |
-| `soc` | 5 | `accu.0.soc` |
-| `pv_dc` | 6 | `pv.0` (DC) |
-| `pv_ac` | 7 | `pv.1` (AC, Envoy) |
-| `inv_ac_out` | 8 | hulp `omvormer-ac-uit` |
-| `inv_ac_in` | 9 | hulp `omvormer-ac-in` |
-| `inv_grid_import` | 10 | hulp `omvormer-net-afname` |
-| `inv_grid_export` | 11 | hulp `omvormer-net-teruglevering` |
-
-v0-statussen worden omgezet: `geen-data` → `ontbreekt`, `token-verlopen` → `auth`; de andere blijven gelijk.
-
-Een installatie met de impliciete beschrijving rekent met de **v0-regels** (pot-methode met ε, [Correctie](../rekenregels/index.md)), niet met de v1-pot. De registratie moet dan precies één DC-accu, een aansluitwaarde en de PV-velden `[dc, ac]` (voor `pv_dc` en `pv_ac`) hebben. Het v0-apparaat is het ene gekoppelde apparaat in v0-formaat; een koppeling telt vanaf haar aanmaakmoment, dus een later gekoppeld apparaat verandert eerdere kwartieren niet. v0-records hebben geen SoC-minimum: de combinator gebruikt de ondergrens `max(begin − ontladen/cap, eind − geladen/cap)`, ten hoogste `min(begin, eind)`, min één SoC-stap (`res_soc_pct`, anders 1 procentpunt). Het knooppunt maakt zo'n installatie niet vanzelf aan: v0-aanlevering en de bestaande lees-API werken zonder installatie precies zoals voorheen.
-
 ## Rollen en betekenis
 
 Per kwartier wijst de combinator elk kanaal uit de beschrijving toe aan zijn rol en controleert met de apparaatbeschrijving (`d`) waar het kwartierrecord naar verwijst:
@@ -175,4 +149,4 @@ Het eerste kwartier onder een nieuwe beschrijving of registratie heeft `wissel: 
 
 ## Testvectoren
 
-`testvectors/v1/installatie.json` bevat de voorbeelden hierboven als JSON en als CBOR (hex, SHA-256, diagnostische notatie), de impliciete v0-beschrijving en drie negatieve gevallen. `testvectors/v1/installatie-kwartieren.json` bevat records van twee apparaten met hun ontvangsttijd en de verwachte gecombineerde kwartieren. Zie [Testvectoren](testvectoren.md).
+`testvectors/v1/installatie.json` bevat de voorbeelden hierboven als JSON en als CBOR (hex, SHA-256, diagnostische notatie) en drie negatieve gevallen. `testvectors/v1/installatie-kwartieren.json` bevat records van twee apparaten met hun ontvangsttijd en de verwachte gecombineerde kwartieren. Zie [Testvectoren](testvectoren.md).

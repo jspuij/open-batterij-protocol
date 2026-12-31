@@ -1,6 +1,6 @@
 # Enphase Envoy
 
-De Envoy is de gateway van een installatie met Enphase-micro-omvormers. Het meetkastje leest hem elke minuut lokaal uit via HTTPS en maakt daar kanaal `pv_ac` van: de AC-opbrengst van de zonnepanelen. Deze pagina beschrijft welke gegevens de firmware gebruikt, welke niet, en hoe ze omgaat met herstarts, certificaten en tokens.
+De Envoy is de gateway van een installatie met Enphase-micro-omvormers. Het meetkastje leest hem elke minuut lokaal uit via HTTPS en maakt daar kanaal 20 (`pv_ac`) van: de AC-opbrengst van de zonnepanelen, als teller in Wh. Deze pagina beschrijft welke gegevens de firmware gebruikt, welke niet, en hoe ze omgaat met herstarts, certificaten en tokens.
 
 ## Lokale API met token
 
@@ -9,13 +9,13 @@ Envoys met firmware D7 en hoger vragen voor de lokale API een token: een JWT die
 De firmware leest uit de payload van de token alleen:
 
 - `exp`: de vervaldatum;
-- `aud`: het serienummer van de Envoy, als dat erin staat. Dat komt als bronserienummer (`envoy`) in elk kwartierrecord.
+- `aud`: het serienummer van de Envoy, als dat erin staat. Dat komt als serienummer met rol `envoy` bij de bron in de [apparaatbeschrijving](../protocol/records.md#bron) en in sleutel 14 van elk kwartierrecord. Een ander serienummer (een andere token) geeft een nieuwe apparaatbeschrijving.
 
 De handtekening controleert de Envoy zelf. Instellen gaat met `set envoy_host` en `set envoy_token` in de [console](console.md).
 
 ## Gebruikte endpoints
 
-Elke minuut op seconde 10 doet de firmware twee verzoeken met `Authorization: Bearer <token>`:
+Elke minuut op seconde 10 doet de firmware twee verzoeken met `Authorization: Bearer <token>`. De eerste poll volgt pas als de [kwartierklok](index.md#kwartierklok-en-tijdbasis) loopt.
 
 | Endpoint | Gebruikt | Waarvoor |
 |---|---|---|
@@ -28,10 +28,17 @@ Regels bij het lezen:
 - `wNow` is op sommige firmware een kommagetal; de firmware rondt af op hele watts.
 - `readingTime` is optioneel. In het meetblok staat de kolom alleen als elke poll van het kwartier een `readingTime` had, anders `null`.
 - Mislukt het tweede verzoek, dan telt de poll toch: de omvormerdetails zijn aanvullend.
-- Meldt de Envoy meer dan 32 micro-omvormers, dan gaan de eerste 32 uit het antwoord in het meetblok en logt de firmware een waarschuwing (tot en met firmware 0.1.3 vielen dan alle omvormerdetails weg). Het kanaal `pv_ac` merkt daar niets van: dat komt uit `/production.json`.
+- Meldt de Envoy meer dan 32 micro-omvormers, dan gaan de eerste 32 uit het antwoord in het meetblok en toont `status` `(afgekapt)`. Het kanaal `pv_ac` merkt daar niets van: dat komt uit `/production.json`.
 - De token mag maximaal 2000 tekens lang zijn; `set envoy_token` weigert een langere.
 
-Alle polls van een kwartier komen in het meetblok van bron `envoy`: ontvangsttijd (ms), `whLifetime`, `wNow`, `readingTime` en per omvormer de reeks laatste rapporten. Zie [Meetblokken](../protocol/meetblokken.md).
+## Van poll naar record
+
+- Elke geslaagde poll geeft een **aflezing** `[t_ms, whLifetime]` in kanaal 20 (sleutel 11 van de [kanaalwaarde](../protocol/records.md#kanaalwaarde)). De tijd is het moment **na** het antwoord op `/production.json`, in de tijdbasis van het meetkastje: een aflezing zegt dat de stand op een moment vóór die tijd gold, en de tijd van vóór het verzoek zou te vroeg zijn (TLS en het antwoord duren seconden).
+- Er gaan maximaal 32 aflezingen per kwartier in het record; normaal zijn het er 15. Komen er meer, dan krijgt het kanaal `deels`.
+- De kanaalbeschrijving noemt `interval_ms` 60000, `vertraging_s` 1200 en `verversing_s` 900: de stand loopt tot 20 minuten achter en ververst ongeveer per kwartier. Daarom heeft dit kanaal aflezingen in plaats van grensmonsters; de [PV-bovengrens](../rekenregels/pv-bovengrens.md#ac-veld-met-vertraging-envoy) gebruikt de aflezingen van naburige records.
+- Een mislukte poll telt als mislukte uitlezing (`mislukt`), met status `auth` bij een HTTP 401 en anders `fout`.
+
+Alle polls van een kwartier komen ook in het [meetblok](../protocol/meetblokken.md#envoy-blok) van de Envoy: de tijd van de poll, `whLifetime`, `wNow`, `readingTime` en per omvormer de reeks laatste rapporten. De hash van het blok staat in sleutel 13 van het kwartierrecord.
 
 ### Waarom niet `/api/v1/production`
 
@@ -45,9 +52,7 @@ Het voor de hand liggende endpoint `/api/v1/production` geeft `wattHoursLifetime
 Na een herstart gedraagt de Envoy zich op twee manieren die de teller zouden kunnen verstoren:
 
 1. **Kort 0.** Direct na het opstarten meldt hij soms `whLifetime = 0`. Een lifetime-teller van een geïnstalleerde Envoy is nooit echt 0. De firmware behandelt zo'n antwoord daarom als **mislukte poll**. Anders zou 0 de eindstand van een kwartier worden en zou de herstelde stand daarna als opbrengst tellen: een sprong ter grootte van de hele teller.
-2. **Oude stand.** Daarna meldt hij soms een stand die lager is dan de vorige. De firmware vergelijkt elke poll met de vorige (ook over een kwartiergrens heen) en geeft het kwartier dan de status **`reset`**. De [delta-regel in Home Assistant](../home-assistant/entiteiten.md#delta-regel) en de rekenregels gebruiken zo'n kwartier als nieuwe basis en tellen de sprong niet als energie.
-
-Voor records van oudere firmware, die een stand 0 nog wel overnamen, slaat de delta-regel in Home Assistant standen van 0 over (reden `nul-stand`).
+2. **Oude stand.** Daarna meldt hij soms een stand die lager is dan de vorige. De firmware vergelijkt elke poll met de vorige (ook over een kwartiergrens heen) en geeft het kwartier dan de status **`reset`**. De [rekenregels](../rekenregels/validatie.md) en de [delta-regel in Home Assistant](../home-assistant/entiteiten.md#delta-regel) tellen de sprong niet als energie.
 
 ## Certificaat: TOFU-pin
 
@@ -63,7 +68,7 @@ Hostnaam, geldigheidsdatum en uitgever van het certificaat tellen niet mee; alle
 
 - `set envoy_token` weigert een token die geen JWT met `exp` is, of die al verlopen is (als de klok geldig is). Bij een geldige token toont de console de vervaldatum en het aantal resterende dagen.
 - Bij elke geslaagde poll controleert de firmware de resterende tijd. Onder de 30 dagen komt er een waarschuwing in het log: `envoy-token verloopt over N dagen`.
-- Weigert de Envoy de token (HTTP 401), dan meldt `status` `envoy 401 (token verlopen)` of `envoy 401 (token geweigerd)`. Een kwartier zonder één geslaagde poll en met een 401 krijgt de status `token-verlopen`.
+- Weigert de Envoy de token (HTTP 401), dan meldt `status` `envoy 401 (token verlopen)` of `envoy 401 (token geweigerd)`. Heeft een kwartier geen enkele geslaagde poll, dan krijgt kanaal 20 de status van de laatste mislukte poll; na een 401 is dat `auth`.
 
 !!! tip "Op tijd vernieuwen"
     Haal een nieuwe token op zodra de waarschuwing verschijnt en zet hem met `set envoy_token`. De nieuwe token geldt vanaf de volgende poll; herstarten is niet nodig.
@@ -73,4 +78,5 @@ Hostnaam, geldigheidsdatum en uitgever van het certificaat tellen niet mee; alle
 - [Het meetkastje](index.md)
 - [Console en instellingen](console.md)
 - [Kanalen en statussen](../protocol/kanalen.md)
+- [Meetblokken](../protocol/meetblokken.md)
 - [Testvectoren](../protocol/testvectoren.md)

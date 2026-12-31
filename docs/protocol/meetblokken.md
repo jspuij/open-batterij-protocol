@@ -5,7 +5,7 @@ Een meetblok bevat alle ruwe samples van één bron in één kwartier, op het ei
 ## Doel en plaats in het protocol
 
 - Per kwartier en per bron is er hooguit één meetblok.
-- Het record verwijst ernaar in **sleutel 13** (`blokken`): een map van bronnaam naar de SHA-256 van het gecomprimeerde blok, bijvoorbeeld `{"envoy": h'…'}`.
+- Het kwartierrecord verwijst ernaar in **sleutel 13** (`blokken`): een map van bron-id naar de SHA-256 van het gecomprimeerde blok, bijvoorbeeld `{3: h'…'}`. Het bron-id is dat uit de [apparaatbeschrijving](records.md#bron).
 - Omdat de hash in het record staat en het record in de hashketen, ligt de inhoud van het blok vast zodra het record vastligt.
 - Records gaan altijd vóór blokken: eerst moet het record op het knooppunt staan, dan pas accepteert het knooppunt het blok.
 - Ruwe blokken gaan alleen naar een leverancier met uitdrukkelijke toestemming van de klant; zie [Privacy](../architectuur.md#privacy).
@@ -19,7 +19,7 @@ Gemeenschappelijke sleutels:
 | Sleutel | Naam | Type | Betekenis |
 |---|---|---|---|
 | 0 | `versie` | uint | `0` |
-| 1 | `bron` | tekst | Bronnaam, gelijk aan de sleutel in `blokken` van het record (`"envoy"`) |
+| 1 | `formaat` | tekst | Formaat van het blok, bijvoorbeeld `"envoy"`. Elke soort bron heeft haar eigen formaat. |
 | 2 | `period_start` | uint | Unix-seconden UTC, gelijk aan `period_start` van het record |
 | 3 … | kolommen | per bron | Zie hieronder |
 
@@ -44,15 +44,15 @@ Een lege kolom is een lege array. Kleine delta's coderen in CBOR in 1–3 bytes,
 | Sleutel | Naam | Type | Codering | Bron |
 |---|---|---|---|---|
 | 0 | `versie` | uint | `0` | |
-| 1 | `bron` | tekst | `"envoy"` | |
+| 1 | `formaat` | tekst | `"envoy"` | |
 | 2 | `period_start` | uint | absoluut, Unix-s | |
-| 3 | `poll_ms` | array int | **delta** | Wandklok van het meetkastje bij de start van elke geslaagde poll, Unix-ms |
+| 3 | `poll_ms` | array int | **delta** | Tijd van het meetkastje in zijn tijdbasis (op een apparaat met P1: de meterklok), genomen direct na het antwoord van elke geslaagde poll, Unix-ms |
 | 4 | `wh_lifetime` | array int | **delta** | `whLifetime` uit `/production.json`, item `type=inverters` |
 | 5 | `w_now` | array int | absoluut | `wNow` uit hetzelfde item, in W |
 | 6 | `bron_tijd_s` | array int of `null` | **delta** | `readingTime` uit hetzelfde item (Unix-s, de eigen klok van de Envoy) |
 | 7 | `omvormers` | array van array(3) | zie hieronder | `/api/v1/production/inverters` |
 
-Kolommen 3, 4, 5 en 6 hebben één element per geslaagde poll, in dezelfde volgorde als sleutel 12 van het record.
+Kolommen 3, 4, 5 en 6 hebben één element per geslaagde poll, in dezelfde volgorde als de aflezingen (sleutel 11) van het Envoy-kanaal in het kwartierrecord.
 
 **Kolom 6** is alleen een array als *elke* geslaagde poll in het kwartier een `readingTime` had. Ontbreekt die bij één poll, of was er geen enkele geslaagde poll, dan is kolom 6 `null`.
 
@@ -69,9 +69,9 @@ Kolommen 3, 4, 5 en 6 hebben één element per geslaagde poll, in dezelfde volgo
 
 Grenzen in de referentiefirmware: maximaal 32 polls per kwartier en 32 micro-omvormers. Het ongecomprimeerde blok mag maximaal 16 KB zijn.
 
-Meldt de Envoy meer dan 32 micro-omvormers, dan neemt de firmware de eerste 32 uit het antwoord op en logt ze een waarschuwing; de `status` in de console toont dan `(afgekapt)`. Tot en met firmware 0.1.3 viel in dat geval kolom 7 helemaal leeg. Het blok zelf heeft (nog) geen veld dat het afkappen aangeeft.
+Meldt de Envoy meer dan 32 micro-omvormers, dan neemt de firmware de eerste 32 uit het antwoord op en logt ze een waarschuwing. Het blok zelf heeft (nog) geen veld dat het afkappen aangeeft.
 
-Lukt het niet om het blok te maken of op te slaan (geen geheugen, compressie of flash mislukt), dan komt het kwartierrecord er toch, met een **lege** `blokken`-map (sleutel 13). Er is dan voor dat kwartier geen blok en ook geen verloren-melding: het record verwijst nergens naar. Tot en met firmware 0.1.3 ging in dat geval het hele kwartier verloren.
+Lukt het niet om het blok te maken of op te slaan (geen geheugen, compressie of flash mislukt), dan komt het kwartierrecord er toch, zonder verwijzing naar dat blok in sleutel 13. Er is dan voor dat kwartier geen blok en ook geen verloren-melding: het record verwijst nergens naar.
 
 ## Hash
 
@@ -90,7 +90,7 @@ Lukt het niet om het blok te maken of op te slaan (geen geheugen, compressie of 
 |---|---|
 | 1 | Het meetkastje legt het gecomprimeerde blok vast in de partitie `obp_blk`, vóór het record. Een blok mag over meerdere sectoren worden verdeeld. |
 | 2 | Het record met de blokhash wordt vastgelegd in `obp_rec` en geüpload. |
-| 3 | Het knooppunt registreert bij het opslaan van het record per bron een **blokverwijzing** (recordhash, apparaat, bron, blokhash). |
+| 3 | Het knooppunt registreert bij het opslaan van het record per bron een **blokverwijzing** (recordhash, apparaat, bron-id, blokhash). |
 | 4 | Het meetkastje uploadt het blok met `PUT /v1/blocks/{sha256hex}`. Het knooppunt accepteert alleen blokken waarnaar een opgeslagen record van **hetzelfde apparaat** verwijst, controleert de SHA-256 en slaat het blok op als bestand op naam van de hash. |
 
 Zie [Transport](transport.md#put-v1blockssha256hex) voor de statuscodes.
@@ -124,11 +124,11 @@ De lijst staat alleen in het RAM. Na een herstart zijn nog niet gemelde hashes w
 
 Een verloren blok maakt het record niet ongeldig, maar de controle tegen ruwe data (V9) is dan niet mogelijk. Het ontwerp gaat ervan uit dat een leverancier dat meeweegt.
 
-Het lopende kwartier staat in het RAM. Bij stroomuitval gaat het verloren en wordt er voor dat kwartier geen blok gemaakt; het volgende kwartier na de start heeft status `deels`.
+Het lopende kwartier staat in het RAM. Bij stroomuitval gaat het verloren en wordt er voor dat kwartier geen blok gemaakt; het eerste kwartier na de start heeft status `deels`.
 
 ## Voorbeeld
 
-Het blok waarnaar het [voorbeeldrecord](records.md#voorbeeld) verwijst: drie polls en twee micro-omvormers. Alle waarden zijn verzonnen.
+Een Envoy-blok met drie polls en twee micro-omvormers. Alle waarden zijn verzonnen.
 
 === "Diagnostische notatie (na inflate)"
 
@@ -183,9 +183,9 @@ Het blok waarnaar het [voorbeeldrecord](records.md#voorbeeld) verwijst: drie pol
 ## Andere bronnen
 
 !!! info "Gepland"
-    In mijlpaal 2 komen meetblokken voor:
+    Alleen de Envoy maakt nu een meetblok. Voor de P1-poort en de hybride omvormer is er nog geen blok: hun kwartierrecord heeft voor die bronnen geen verwijzing in sleutel 13. Gepland zijn blokken met:
 
     - **P1**: elk telegram (ongeveer elke seconde), met de ontvangsttijd op het meetkastje in ms en de tijd uit het telegram;
     - **hybride omvormer**: elke uitvraag van de registers, met ontvangsttijd.
 
-    Elke sample krijgt de ontvangsttijd van het meetkastje (ms) en, als die er is, de eigen tijd van de bron. De indeling volgt hetzelfde patroon (kolommen van gehele getallen, delta-gecodeerd, raw deflate); de precieze sleutels liggen nog niet vast.
+    De indeling volgt hetzelfde patroon (kolommen van gehele getallen, delta-gecodeerd, raw deflate), elk met een eigen `formaat`; de precieze sleutels liggen nog niet vast. Een algemeen kolomformaat voor alle bronnen is uitgesteld.

@@ -1,6 +1,6 @@
 # Kaarten
 
-De integratie levert twee dashboardkaarten mee: `obp-kwartier-card` met de kwartierwaarden van een meetkastje, en `obp-correctie-card` met de voorlopige correctie per kwartier. Beide zijn losse webcomponenten zonder afhankelijkheden. De integratie registreert ze zelf; je hoeft geen Lovelace-resource toe te voegen.
+De integratie levert twee dashboardkaarten mee: `obp-kwartier-card` met de kwartierwaarden van een meetkastje, en `obp-correctie-card` met de correctie per kwartier. Beide zijn losse webcomponenten zonder afhankelijkheden. De integratie registreert ze zelf; je hoeft geen Lovelace-resource toe te voegen.
 
 Beide kaarten tonen één dag in de tijdzone van Home Assistant, met knoppen voor de vorige en volgende dag. De gegevens komen via de [websocket-commando's](entiteiten.md#websocket-commandos) van de integratie.
 
@@ -64,25 +64,34 @@ obp-color-p1_import: "#5e35b1"
 type: custom:obp-correctie-card
 title: Te veel betaalde energiebelasting   # optioneel (dit is de standaard)
 entry_id: 0123abcd…                        # optioneel
+entity: sensor.obp_correctie_vandaag       # optioneel (dit is de standaard)
 ```
 
-Zonder `entry_id` gebruikt de kaart de eerste geladen entry waarvoor de [correctie](correctie.md) actief is.
+| Sleutel | Verplicht | Betekenis |
+|---|---|---|
+| `title` | nee | titel van de kaart |
+| `entry_id` | nee | de entry met de [correctie](correctie.md): een correctie-entry, of een knooppunt-entry die zelf een correctie bevat |
+| `entity` | nee | een correctiesensor; verandert die, dan haalt de kaart de gegevens opnieuw op. Zet hier de sensor *Correctie vandaag* van dezelfde entry als je meer correcties hebt |
+
+Zonder `entry_id` toont de kaart de **oudste actieve correctie**: eerst een correctie in een knooppunt-entry, dan een correctie-entry die zo'n correctie heeft overgenomen, dan de eerst aangemaakte andere correctie-entry. Een bestaande kaart springt dus niet om als je later een correctie toevoegt. Heb je meer correcties, geef dan `entry_id` op.
 
 ### Wat je ziet
 
-**Tegels.** Correctie vandaag (of op de gekozen dag) met het bedrag aan energiebelasting en de splitsing nacht/dag; correctie deze maand met het bedrag; correctie dit jaar; en de netstroom die nu in de batterij zit (\(G\)) met de ingestelde capaciteit.
+**Tegels.** Correctie vandaag (of op de gekozen dag) met het bedrag aan energiebelasting en de splitsing nacht/dag; correctie deze maand met het bedrag; correctie dit jaar; en de netstroom die nu in de accu's zit (\(G\)), met de capaciteit of, als die er niet is, *som over de accu's*. In modus knooppunt staat bij elke tegel ook *+ … voorlopig*: de correctie van de voorlopige kwartieren, die nog niet in het getal zit.
 
 **Vergelijking.** Een regel met de maandmethode (alleen ter vergelijking, met de factor \(f\)), de netlading en batterij → net van deze maand. De maandmethode is nooit het kopgetal.
 
-**Proefreeks.** Vóór 1 januari 2027, en op dagen met proefkwartieren, staat er een melding dat alles nog onder de saldering valt en dat \(G\) op 1 januari opnieuw op 0 begint.
+**Proefreeks.** In modus sensoren staat vóór 1 januari 2027, en op dagen met proefkwartieren, een melding dat alles nog onder de saldering valt en dat \(G\) op 1 januari opnieuw op 0 begint.
+
+**Fout.** Heeft de laatste ronde een fout gemeld (attribuut `fout`), dan staat die boven de grafiek.
 
 **Grafiek.** Per kwartier:
 
-- **netlading** (netstroom de batterij in) als blauwe staaf boven de as;
+- **netlading** (netstroom de accu in) als blauwe staaf boven de as;
 - **batterij → net** onder de as. Het deel dat als correctie telt (te veel belast) is **rood gevuld**; de rest is **oranje gearceerd**;
-- **\(G\)** als gestreepte paarse lijn op de rechteras;
+- **\(G\)** als gestreepte paarse lijn op de rechteras; bij meer accu's de som;
 - **ongeldige** kwartieren met een grijze arcering over de hele hoogte;
-- **voorlopige** kwartieren lichter weergegeven;
+- **voorlopige** kwartieren lichter weergegeven. In modus knooppunt heet dat in de legenda *voorlopig (telt nog niet mee)*;
 - een stippellijn op het huidige moment.
 
 | Legenda | Vorm |
@@ -94,9 +103,52 @@ Zonder `entry_id` gebruikt de kaart de eerste geladen entry waarvoor de [correct
 | ongeldig | grijze arcering over het kwartier |
 | voorlopig | lichtere weergave |
 
-De tooltip per kwartier toont afname, teruglevering, geladen, ontladen, de PV-bovengrens met de bron (Envoy via OBP, Envoy via Home Assistant, nominaal maximum of nacht), netlading en batterij → net met de eventuele marge, de correctie, \(G\) en de SoC. Bij een ongeldig kwartier staat de reden erbij, bijvoorbeeld *Home Assistant of de P1-lezer lag stil*.
+**Tooltip.** Per kwartier:
 
-**Voet.** De herkomst van de gegevens, het aantal ongeldige kwartieren van de dag en het gebruikte EB-tarief.
+- de tijd, met *(voorlopig)* of *(proef)*;
+- in modus knooppunt bij een voorlopig kwartier: *definitief om …* en, als het knooppunt nog op een apparaat wacht, *wacht op …*;
+- bij een ongeldig kwartier de reden (zie de tabel hieronder);
+- afname en teruglevering, geladen en ontladen (opgeteld over de accu's);
+- de PV-bovengrens met de bron per veld;
+- netlading en batterij → net;
+- de correctie en \(G\), of bij een ongeldig kwartier \(G\) na de vervalregel;
+- bij meer accu's \(G\) per accu en de overdracht tussen de accu's;
+- de laagste SoC.
+
+| Reden in de tooltip | Code |
+|---|---|
+| Home Assistant of de P1-lezer lag stil | `ha-down` |
+| een bron was onbeschikbaar | `onbeschikbaar` |
+| statistiek ontbreekt | `ontbreekt` |
+| een teller liep terug | `teller-terug` |
+| onmogelijk grote stap | `te-groot` |
+| ongeldige laadtoestand | `soc` |
+| twee records voor hetzelfde kwartier (conflict tussen epochs) | `conflict` |
+| record voldoet niet aan het schema | `schema` |
+| installatiebeschrijving past niet bij de registratie | `config` |
+| gemeld gat in de records | `gat` |
+| klok te onzeker | `klok` |
+| dagteller liep terug | `reset` |
+| onbruikbare grensmonsters | `monsters` |
+| onverwachte fout bij het rekenen | `intern` |
+| bron meldde een authenticatiefout, bron gaf geen antwoord | `auth`, `timeout` |
+
+Andere redenen, zoals `onvolledig`, `wissel` of een kanaalstatus als `deels`, staan er letterlijk. Zie [Validatie en zekerheid](../rekenregels/validatie.md#geldigheid-per-kwartier) voor de redenen van het knooppunt.
+
+| PV-bron in de tooltip | Betekenis |
+|---|---|
+| nacht (PV = 0) | nachtkwartier |
+| Envoy via OBP | AC-grens uit OBP-records |
+| Envoy via HA (terugval) | AC-grens uit de teller in Home Assistant |
+| … stond stil / liep terug: nominaal maximum | de stand bleef overdag gelijk of liep terug |
+| geen PV-stand: nominaal maximum | geen bruikbare standen |
+| teller | DC-PV-teller of AC-grens van het knooppunt |
+| veld zonder kanaal: nominaal maximum | veld zonder teller |
+| geen PV | installatie zonder PV-velden |
+
+Bij meer PV-velden staan de bronnen met `+` achter elkaar.
+
+**Voet.** De herkomst van de gegevens (gecombineerde kwartieren van de installatie, of bronnen uit Home Assistant), het aantal ongeldige kwartieren van de dag en het gebruikte EB-tarief.
 
 Ook deze kaart toont op de dagen van de tijdwissel 92 of 100 kwartieren. De tijdas heeft een label om de drie uur.
 
@@ -105,4 +157,4 @@ Kleuren zijn aan te passen met `--obp-color-netlading`, `--obp-color-naar-net`, 
 ## Zie ook
 
 - [Entiteiten en statistieken](entiteiten.md)
-- [Voorlopige correctie](correctie.md)
+- [Correctie](correctie.md)

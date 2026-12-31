@@ -3,7 +3,7 @@
 Per 1 januari 2027 vervalt de salderingsregeling. Netstroom die in een thuisbatterij wordt opgeslagen en later via dezelfde aansluiting wordt teruggeleverd, wordt daardoor te veel belast. Deze pagina legt uit waarom, onder welke voorwaarden een leverancier dat mag corrigeren, en wat het Open Batterij Protocol (OBP) daaraan wil bijdragen.
 
 !!! note "Status"
-    OBP v0.1 is een **concept**. De rekenregels zijn voorlopig tot het Beleidsbesluit belastingen op milieugrondslag is gepubliceerd. Niets op deze site is een standpunt van de Belastingdienst.
+    OBP is een **concept**. Het Beleidsbesluit schrijft geen vaste rekenmethode voor; de inspecteur beoordeelt de meetmethode per geval. De rekenregels van OBP zijn daarom een voorstel. Niets op deze site is een standpunt van de Belastingdienst.
 
 ## Het einde van de saldering
 
@@ -38,7 +38,17 @@ De brief noemt vier voorwaarden:
 4. de leverancier past anomalie- en fraudedetectie toe.
 
 !!! note "Kwartier en toestand over kwartieren heen"
-    De rekenregels van OBP houden een pot bij met netstroom die nog in de batterij zit (zie [Correctie (pot-methode)](rekenregels/index.md)). Die pot loopt over kwartiergrenzen heen. Dat past bij de brief: "vervolgens" is per definitie een volgorde in de tijd, dus laden en later terugleveren liggen vaak in verschillende kwartieren. De eis van maximaal een kwartier gaat over de resolutie waarop de correctie per kwartier wordt bepaald, en daaraan voldoet de pot-methode. Dit moet nog getoetst worden aan het Beleidsbesluit zodra dat gepubliceerd is.
+    De rekenregels van OBP houden een pot bij met netstroom die nog in de batterij zit (zie [Correctie (pot-methode)](rekenregels/index.md)). Die pot loopt over kwartiergrenzen heen. Dat past bij de brief: "vervolgens" is per definitie een volgorde in de tijd, dus laden en later terugleveren liggen vaak in verschillende kwartieren. De eis van maximaal een kwartier gaat over de resolutie waarop de correctie per kwartier wordt bepaald, en daaraan voldoet de pot-methode. Het Beleidsbesluit noemt meetintervallen van ten hoogste een (onbalans)kwartier en schrijft verder geen methode voor.
+
+## Het Beleidsbesluit van 7 december 2026
+
+Het Beleidsbesluit van de Staatssecretaris van Financiën van 7 december 2026, nr. 2026-24087 (Staatscourant 2026, 41157, gepubliceerd op 9 december 2026), voegt aan het Besluit belastingen op milieugrondslag onderdeel 4.11 toe: "Elektriciteitsopslag achter kleinverbruikaansluitingen in een thuisbatterij". Het geldt vanaf 1 januari 2027. De kern:
+
+- het deel van de geleverde elektriciteit dat in een thuisbatterij wordt opgeslagen en via dezelfde aansluiting wordt teruggeleverd, valt niet onder de grondslag van de energiebelasting;
+- de inspecteur beoordeelt de meetmethode per geval: slimme meter, meetintervallen van ten hoogste een (onbalans)kwartier, en anomalie- en fraudedetectie;
+- een leverancier kan vooraf een standpunt vragen bij de Belastingdienst, kantoor Arnhem.
+
+Het onderdeel noemt geen verliesfactor en geen vaste rekenmethode. De rekenregels van OBP zijn één mogelijke uitwerking, die een leverancier aan de inspecteur kan voorleggen.
 
 ## Het TNO-rapport "Meten Op Kwartierbasis"
 
@@ -59,7 +69,7 @@ Concreet bestaat OBP uit:
 1. firmware voor een ESP32 die alle bronnen op hun eigen interval vastlegt, per kwartier records en ruwe meetblokken maakt, buffert zolang het knooppunt onbereikbaar is, en alles betrouwbaar aflevert (zie [Firmware](firmware/index.md));
 2. een knooppunt in het eigen netwerk dat records ontvangt, ze alleen toevoegend opslaat en ze later kan doorsturen (zie [Knooppunt](knooppunt/index.md));
 3. een controlebibliotheek met rekenregels, validatie en anomaliescores (zie [Rekenregels](rekenregels/index.md));
-4. de specificatie OBP v0.1, opgesteld uit wat 1 tot en met 3 opleveren (zie [Protocol](protocol/index.md)).
+4. de specificatie van OBP, opgesteld uit wat 1 tot en met 3 opleveren (zie [Protocol](protocol/index.md)).
 
 Hoe ver elk onderdeel is, staat op [Status en roadmap](status.md).
 
@@ -89,7 +99,7 @@ Dit mag OBP nooit worden:
 ## Randvoorwaarden
 
 - **Wat betrouwbaar is.** Alleen de P4-kwartierwaarden van de netbeheerder en externe weerdata (KNMI) gelden als betrouwbaar. Alles wat via het meetkastje bij de klant loopt, P1 inbegrepen, kan vervalst zijn. De rekenregels en validatie zijn daarop ingericht.
-- **Voorlopige regels.** De toerekeningsvolgorde (zonnestroom gaat eerst, het huis verbruikt eerst netstroom uit de batterij) is een **beleidskeuze** en geen natuurkunde. Het Beleidsbesluit kan haar veranderen.
+- **Toerekeningsvolgorde.** De toerekeningsvolgorde (zonnestroom gaat eerst, het huis verbruikt eerst netstroom uit de batterij) is een **beleidskeuze** en geen natuurkunde. Het Beleidsbesluit legt geen volgorde vast; een leverancier kan met de inspecteur een andere afspreken.
 - **Privacy.** P1-data per seconde verraadt of er iemand thuis is. Ruwe meetblokken gaan alleen naar een leverancier met uitdrukkelijke toestemming van de klant en een afgesproken bewaartermijn (AVG).
 
 ## Positie: de leverancier beslist
@@ -106,4 +116,5 @@ De leverancier beslist of en hoe hij die gebruikt. Hij past de methode toe die d
 
 - Kamerbrief van 7 december 2026, kenmerk 2026-0000498712.
 - TNO, *Meten Op Kwartierbasis*, rapport TNO-2026-19025.
-- Beleidsbesluit belastingen op milieugrondslag: nog niet gepubliceerd op het moment van schrijven.
+- Beleidsbesluit van de Staatssecretaris van Financiën van 7 december 2026, nr. 2026-24087, Staatscourant 2026, 41157, onderdeel 4.11: [zoek.officielebekendmakingen.nl/stcrt-2026-41157.html](https://zoek.officielebekendmakingen.nl/stcrt-2026-41157.html).
+- TNO, *Correctie dubbele energiebelasting thuisbatterijen*, memo van 7 december 2026: [publications.tno.nl](https://publications.tno.nl/publication/34647353/aeWwJzrR/TNO-2026-Correctie-dubbele-energiebelasting-thuisbatterijen.pdf).

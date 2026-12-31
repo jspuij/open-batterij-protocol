@@ -53,8 +53,7 @@ nav:
   - Architectuur: architectuur.md
   - Protocol:
       - Overzicht: protocol/index.md
-      - Kwartierrecords: protocol/records.md
-      - Records v1: protocol/records-v1.md
+      - Records: protocol/records.md
       - Installatiebeschrijving: protocol/installatie.md
       - Keten, epochs en gaten: protocol/keten.md
       - Kanalen en statussen: protocol/kanalen.md
@@ -63,10 +62,10 @@ nav:
       - Testvectoren: protocol/testvectoren.md
   - Rekenregels:
       - Correctie (pot-methode): rekenregels/index.md
-      - PV-bovengrens: rekenregels/pv-bovengrens.md
+      - Klok en stand-intervallen: rekenregels/standen.md
+      - Dag, nacht en PV-bovengrens: rekenregels/pv-bovengrens.md
       - Validatie en zekerheid: rekenregels/validatie.md
       - Maandmethode ter vergelijking: rekenregels/maandmethode.md
-      - Rekenregels v1: rekenregels/v1.md
   - Knooppunt:
       - Overzicht: knooppunt/index.md
       - Installatie: knooppunt/installatie.md
@@ -82,7 +81,7 @@ nav:
   - Home Assistant:
       - Integratie: home-assistant/index.md
       - Entiteiten en statistieken: home-assistant/entiteiten.md
-      - Voorlopige correctie: home-assistant/correctie.md
+      - Correctie: home-assistant/correctie.md
       - Kaarten: home-assistant/kaarten.md
   - Status en roadmap: status.md
   - Woordenlijst: woordenlijst.md

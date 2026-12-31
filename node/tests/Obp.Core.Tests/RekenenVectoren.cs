@@ -83,6 +83,8 @@ internal static class RekenenVectoren
         yield return VervalNaOngeldig();
         yield return SlechtsteGevalAfvoer();
         yield return GelijkAanV0();
+        yield return RuimteBegrensdDoorHuis();
+        yield return NetladingNaarRatoOmlaag();
     }
 
     /// <summary>Grensmonsters van de ontlaadteller op apparaat X (klok 1 500 ms voor op de meter, u = 400 ms, resolutie 10).</summary>
@@ -453,6 +455,57 @@ internal static class RekenenVectoren
                     u.Select(x => (x.Accus[0].G, x.Correctie, x.Netlading, x.NaarNet, x.Huisdeel)));
                 // Maandmethode: Σnl = 3 800, Σbn = 1 500 + 1 000 = 2 500 → min(3 800, 1,1 × 2 500) = 2 750.
                 Assert.Equal(2750m, tot.Maandmethode);
+            });
+    }
+
+    private static PotGeval RuimteBegrensdDoorHuis()
+    {
+        var reg = new InstallatieRegistratie([Dc10, Dc10], []);
+        var kw = new[]
+        {
+            Kw(Jan1, Ex(0, 0), Ex(0, 600),
+                [new AccuKwartier(Ex(0, 0), Iv(0, 700, 700, 700), 60), new AccuKwartier(Ex(0, 0), Iv(0, 100, 700, 700), 60)]),
+        };
+        return Pot("slechtste geval begrensd door H − w",
+            "Twee DC-accu's: A (pot 2 000) ontlaadde tussen 0 en 700 (interval), B (pot 1 000) tussen 600 en 700; 600 ging " +
+            "naar het net. In het slechtste geval komt het huisdeel eerst uit B, maar B kan niet meer huisdeel dragen dan " +
+            "H_B: de ruimte k_B = H_B − w_B (300) is kleiner dan min(D_B, G_B) (600).",
+            reg, Start((2000, null), (1000, null)), kw, (u, tot) =>
+            {
+                // D = [max(0, 700 − 700), max(0, 700 − 100)] = [0, 600]; H = [700 − 0, 700 − 0] = [700, 700].
+                // naar_net = min(600, 600) = 600; huisdeel = 1 400 − 600 = 800.
+                // w = [max(0, 2 000 − 0), max(0, 1 000 − 600)] = [2 000, 400]; k_A = 0;
+                // k_B = max(0, min(600, 1 000, 700 − 400)) = 300 (met min(D, G) alleen: 600).
+                // Ontwerpvolgorde (A eerst: 700, dan B 100) verlaagt niets. {A} kan niet (w_A > H_A). {B}: kosten 400 ≤ 800,
+                // verlaging min(800 − 400, 300) = 300. B krijgt 400 + 300 = 700 = H_B, de rest 100 gaat naar A.
+                // G = [1 900, 300]; correctie: B (300) eerst: min(600, 600, 300) = 300; A: D_A = 0.
+                // (Zonder de term H − w: B 800 > H_B, G_B = 200, correctie 200.)
+                Assert.Equal((600m, 800m), (u[0].NaarNet, u[0].Huisdeel));
+                Assert.Equal(new[] { 100m, 700m }, u[0].Accus.Select(a => a.Deel).ToArray());
+                Assert.Equal(300m, u[0].Correctie);
+                G(u[0], 1900m, 0m);
+            });
+    }
+
+    private static PotGeval NetladingNaarRatoOmlaag()
+    {
+        var reg = new InstallatieRegistratie([Dc10, Dc10], [new PvVeldRegistratie(Koppeling.Dc, 5000m)]);
+        var kw = new[]
+        {
+            Kw(Jan1Dag, Ex(0, 300), Ex(0, 0), [new AccuKwartier(Ex(0, 100), Ex(0, 0), 60), new AccuKwartier(Ex(0, 200), Ex(0, 0), 60)],
+                [new PvKwartier(Dc: Ex(0, 200))]),
+        };
+        return Pot("netlading naar rato, naar beneden afgerond",
+            "Overdag: 300 uit het net, 200 DC-PV; A laadt 100, B 200. De netlading 100 wordt naar rato van de lading verdeeld " +
+            "(1 : 2) en per accu naar beneden afgerond op 0,001 Wh, zodat de som nooit boven de netlading uitkomt.",
+            reg, Start((0, null), (0, null)), kw, (u, tot) =>
+            {
+                // pv = 200; huisdeel = 0 → overdracht 0; netlading = min(300, max(0, 300 − 200 − 0)) = 100.
+                // A: ⌊100 × 100 / 300⌋₀,₀₀₁ = 33,333; B: ⌊100 × 200 / 300⌋₀,₀₀₁ = 66,666 (afgerond: 66,667). Som 99,999.
+                Assert.Equal((200m, 100m, 0m), (u[0].Pv, u[0].Netlading, u[0].Correctie));
+                Assert.Equal(new[] { 33.333m, 66.666m }, u[0].Accus.Select(a => a.Netlading).ToArray());
+                G(u[0], 33.333m, 66.666m);
+                Assert.Equal(0m, tot.Maandmethode);
             });
     }
 }

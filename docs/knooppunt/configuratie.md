@@ -82,7 +82,7 @@ Het programma `Obp.Node` start de webserver, tenzij het eerste argument `token`,
 
 | Opdracht | Effect |
 |---|---|
-| `Obp.Node token nieuw <device_id>` | Maakt een **apparaattoken** (rol `device`) voor het meetkastje met dat id. Het id moet het patroon `^obp-[0-9a-f]{12}$` hebben (kleine letters), of de v1-vorm `^[a-z0-9]{1,16}:[a-z0-9._-]{1,47}$` (bijvoorbeeld `esp32:0123456789ab`, zie [Records v1](../protocol/records-v1.md#bevroren-envelop)); anders volgt een foutmelding en afsluitcode 2, want met een ander id zou het knooppunt elk record weigeren als `ander-apparaat`. |
+| `Obp.Node token nieuw <device_id>` | Maakt een **apparaattoken** (rol `device`) voor het meetkastje met dat id. Het id moet het patroon `^[a-z0-9]{1,16}:[a-z0-9._-]{1,47}$` (bijvoorbeeld `esp32:0123456789ab`) of `^obp-[0-9a-f]{12}$` hebben (kleine letters, zie [Records](../protocol/records.md#envelop)); anders volgt een foutmelding en afsluitcode 2, want met een ander id zou het knooppunt elk record weigeren als `ander-apparaat`. |
 | `Obp.Node token nieuw beheer` | Maakt een **beheertoken** (rol `beheer`). De naam `beheer` is gereserveerd. |
 | `Obp.Node token lezer <naam>` | Maakt een **lezer-token** (rol `lezer`) met een vrij te kiezen naam, bijvoorbeeld `homeassistant`. |
 | `Obp.Node pin` | Toont de SPKI-pin van het certificaat in de datamap (maakt het certificaat aan als het nog niet bestaat). |
@@ -115,11 +115,11 @@ Op een systemd-installatie gebruik je de hulpscripts uit `node/deploy/`, die de 
 Draai de opdrachten als dezelfde gebruiker als de dienst. Maak je als root een token aan met het programma zelf, dan kan `obp.db` (of de WAL-bestanden) eigendom van root worden en kan de dienst niet meer schrijven.
 
 !!! warning "Apparaat-id controleren"
-    `token nieuw` controleert het formaat van het apparaat-id niet. Een tikfout levert een geldig token op voor een apparaat dat niet bestaat; het meetkastje krijgt dan op elk record de weigering `ander-apparaat`. Neem het id letterlijk over van de console van het meetkastje (`obp-` plus 12 kleine hex-tekens).
+    `token nieuw` controleert alleen het formaat van het apparaat-id. Een tikfout die toevallig een geldig formaat heeft, levert een token op voor een apparaat dat niet bestaat; het meetkastje krijgt dan op elk record de weigering `ander-apparaat`. Neem het id letterlijk over van de console van het meetkastje.
 
 ## Installaties
 
-Een [installatie](../protocol/installatie.md) is één aansluiting met één of meer meetapparaten. Het knooppunt rekent per installatie [gecombineerde kwartieren](lees-api.md#get-v1installatiesidkwartieren). Zonder installatie werkt alles zoals voorheen: aanleveren en de bestaande lees-API hebben geen installatie nodig, ook niet voor een v0-meetkastje.
+Een [installatie](../protocol/installatie.md) is één aansluiting met één of meer meetapparaten. Het knooppunt rekent per installatie [gecombineerde kwartieren](lees-api.md#get-v1installatiesidkwartieren) met de correctie. Aanleveren en de lees-API per apparaat werken ook zonder installatie; alleen de gecombineerde kwartieren hebben er een nodig.
 
 | Opdracht | Effect |
 |---|---|
@@ -144,8 +144,6 @@ $ Obp.Node installatie beschrijving thuis beschrijving.json --Obp:DataDir=/var/l
   "waarschuwingen": [ "er is nog geen registratie voor dit moment: de kwartieren zijn config-ongeldig tot er een is" ]
 }
 ```
-
-Een v0-meetkastje krijgt een installatie met de impliciete beschrijving: `{"impliciet_v0": true}` als beschrijving, en een registratie met één DC-accu, de aansluitwaarde en de PV-velden `dc` en `ac`.
 
 Dezelfde handelingen kunnen via de API met een beheertoken: `POST /v1/installaties` (`{"id": "…"}`), `POST /v1/installaties/{id}/apparaten` (`{"device_id": "…"}`), `POST /v1/installaties/{id}/beschrijvingen` en `POST /v1/installaties/{id}/registraties` (de JSON hierboven). Antwoord 201 met dezelfde JSON als de CLI; bij een fout 400 (ongeldig), 404 (installatie onbekend) of 409 (bestaat al, of apparaat al gekoppeld) met `{"fouten": ["…"]}`. Een body is ten hoogste 64 KiB.
 
