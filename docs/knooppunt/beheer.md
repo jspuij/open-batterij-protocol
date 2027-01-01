@@ -7,7 +7,7 @@ Het knooppunt bewaart meetgegevens van een huishouden en de sleutels waarmee mee
 ### Nooit aan internet
 
 !!! danger "Zet het knooppunt niet open op internet"
-    Maak geen port-forward naar poort 8443 en zet het knooppunt niet achter een publieke reverse proxy. Het knooppunt is gebouwd voor het eigen netwerk. Gegevens gaan alleen naar buiten doordat het knooppunt zelf een verbinding opzet (push); niemand van buiten hoeft het te bereiken.
+    Maak geen port-forward naar poort 8443 en zet het knooppunt niet achter een publieke reverse proxy. Het knooppunt is gebouwd voor het eigen netwerk. Gegevens gaan alleen naar buiten doordat het knooppunt zelf een verbinding opzet (push); niemand van buiten hoeft het te bereiken. Met [tijdstempels](tijdstempels.md#wat-er-naar-buiten-gaat) aan zet het knooppunt elk kwartier uitgaande verbindingen op naar de tijdstempeldiensten; daar gaat alleen een hash heen.
 
 !!! info "Gepland"
     Doorsturen naar een leverancier of andere bestemming gebeurt straks ook uitsluitend via push vanaf het knooppunt. Een bestemming die een meetblok wil laten nasturen, doet dat via een geauthenticeerd verzoek in die uitgaande verbinding, niet door het knooppunt te benaderen.
@@ -27,7 +27,7 @@ table inet obp {
 }
 ```
 
-Draait het knooppunt in een container of VM, dan kan dezelfde regel ook in de firewall van de host of van de router. Zet IoT-apparaten zoals het meetkastje bij voorkeur in een eigen VLAN dat alleen het knooppunt mag bereiken.
+Draait het knooppunt in een container of VM, dan kan dezelfde regel ook in de firewall van de host of van de router. Beperk je ook uitgaand verkeer, laat dan de tijdstempeldiensten en hun CRL-distributiepunten door (zie [Tijdstempels beheren](tijdstempels.md#wat-er-naar-buiten-gaat)). Zet IoT-apparaten zoals het meetkastje bij voorkeur in een eigen VLAN dat alleen het knooppunt mag bereiken.
 
 ### TLS en de pin
 
@@ -132,6 +132,21 @@ jq -r --argjson nu "$(date +%s)" '
 
 De [Home Assistant-integratie](../home-assistant/entiteiten.md) maakt van deze velden ook entiteiten, zodat je er automatiseringen op kunt bouwen.
 
+### Tijdstempels
+
+`GET /v1/stempels/status` (of `obp-stempels status`) laat zien of tijdstempels aan staan en of elke dienst tokens levert. Let op `fout` (geen bruikbare primaire dienst, of een klokafwijking), een oplopende `foutreeks` van een primaire dienst, `klok_afwijking_ms` boven 2 s en `gedeeltelijk` of `mislukt` in `dagen`. Zie [Status](tijdstempels.md#status). Een controle in dezelfde stijl:
+
+```sh
+curl -sfk --pinnedpubkey "$PIN" -H "Authorization: Bearer $TOKEN" \
+     https://obp.example.net:8443/v1/stempels/status |
+jq -r 'if .aan | not then "tijdstempels uit: \(.melding)"
+       elif .fout then "tijdstempels: \(.fout)"
+       else (.diensten[] | select(.rol == "primair" and .foutreeks > 2) | "\(.naam): \(.foutreeks) stempels zonder token")
+       end'
+```
+
+`obp-stempels controleer` haalt alle opgeslagen stempels en tokens opnieuw door de controle; draai het af en toe, bijvoorbeeld na een herstel.
+
 ### Weigeringen bekijken
 
 ```sh
@@ -159,6 +174,7 @@ jq -r '.totaal, ([.kwartieren[] | select(.geldig | not) | .reden] | group_by(.) 
 | `klok` | De klokonzekerheid van een apparaat is groter dan `klok_max` (2 s), of er is geen klokmeting. | NTP op het meetapparaat controleren. |
 | `conflict` | Een apparaat heeft voor dit kwartier records in twee epochs. | Meestal een herstart met een verkeerd teruggezette ring; onderzoeken. |
 | `wissel` | Eerste kwartier na een kritieke wijziging van beschrijving of registratie. | Geen; verwacht. |
+| `onverbonden` | Het record is binnen, maar was niet op tijd door elke primaire tijdstempeldienst gestempeld. | `GET /v1/stempels/status` en de stempels rond dat kwartier bekijken; zie [Tijdige verbintenis](../tijdstempels/verbintenis.md#bij-uitval). |
 
 Een definitief kwartier verandert nooit meer. Een verkeerde beschrijving herstel je alleen voor de toekomst.
 
@@ -182,6 +198,8 @@ Een definitief kwartier verandert nooit meer. Een verkeerde beschrijving herstel
 
 Schemaversie 3 (installaties) voegt alleen tabellen toe; bestaande records, tokens en de lees-API blijven precies gelijk. Een knooppunt van vóór versie 3 kan zo'n database nog gewoon gebruiken, maar ziet de installaties niet.
 
+Schemaversie 4 (tijdstempels) voegt ook alleen tabellen en triggers toe. Na deze upgrade staan tijdstempels uit tot je kiest met `obp-stempels` (kopieer dat script mee naar `/usr/local/sbin/`). **Terug kan alleen met de back-up van vóór de upgrade**: het knooppunt opent geen database met een hogere schemaversie dan het kent, en een oudere versie kent de stempeltabellen niet. Zie [Tijdstempels beheren](tijdstempels.md#upgrade-en-terug).
+
 Schemamigraties draaien automatisch zodra het knooppunt de database na de start voor het eerst opent (bij het eerste verzoek), in één transactie; zie [Migraties](opslag.md#migraties). Mislukt een migratie, dan wordt niets gewijzigd en geven verzoeken een serverfout (500) met de oorzaak in de log. Het huidige schema zie je met:
 
 ```sh
@@ -204,6 +222,7 @@ journalctl -u obp-node --since today
 | Start | `OBP-knooppunt: HTTPS op poort 8443` en de SPKI-pin. De pin is een vingerafdruk van de publieke sleutel en geen geheim. |
 | HTTP-verzoeken | Niet gelogd (`Microsoft.AspNetCore` staat op `Warning`). |
 | Fouten | Uitzonderingen en waarschuwingen van ASP.NET Core en SQLite. |
+| Tijdstempels | Regels die beginnen met `Stempels:` (elke gebouwde stempel, pogingen, afwijkende tokens, niet gebruikte diensten, klokcontroles) of met `Tijdstempels staan uit` (nog geen keuze, uitgezet of een configuratiefout). Geen meetgegevens. |
 | Tokens | Nooit. Ook `Authorization`-headers worden niet gelogd. |
 
 Wil je tijdelijk meer zien, zet dan in `/opt/obp-node/appsettings.json` het niveau van `Microsoft.AspNetCore` op `Information` en herstart. Zet het daarna terug (een update overschrijft het bestand ook). Voeg geen eigen logging van headers toe.
@@ -243,4 +262,6 @@ Wil je tijdelijk meer zien, zet dan in `/opt/obp-node/appsettings.json` het nive
 | Adres al in gebruik | Een ander proces gebruikt poort 8443. | Proces stoppen of `Obp__Port` aanpassen (en de clients). |
 | Fout bij laden van het certificaat | `knooppunt.pfx` beschadigd of met wachtwoord. | Herstellen uit back-up, of verwijderen (nieuwe pin!) en clients bijwerken. |
 | `database is locked` | Een langlopende handmatige `sqlite3`-sessie houdt een schrijfslot vast. | Sessie sluiten. Het knooppunt wacht tot 5 seconden op een slot. |
-| Schijf vol | Meetblokken nemen de meeste ruimte in. | Schijf vergroten. Verwijder niets uit de datamap; de opslag is alleen toevoegend. |
+| Schijf vol | Meetblokken nemen de meeste ruimte in; tijdstempels voegen ongeveer 190 MB per jaar toe. | Schijf vergroten. Verwijder niets uit de datamap; de opslag is alleen toevoegend. |
+| "de database heeft schemaversie …" | De database komt van een nieuwere versie van het knooppunt. | De nieuwere versie gebruiken, of een back-up van vóór de upgrade terugzetten. |
+| Fout in `Obp:Stempels` | Configuratiefout terwijl tijdstempels expliciet aan staan. | Configuratie herstellen of tijdstempels uitzetten; zie [Tijdstempels beheren](tijdstempels.md#problemen-oplossen). |

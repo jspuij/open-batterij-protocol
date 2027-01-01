@@ -14,8 +14,15 @@ public static class Cli
 {
     public static int Run(string[] args)
     {
-        var cfg = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(args.Where(a => a.StartsWith("--", StringComparison.Ordinal)).ToArray()).Build();
+        // Configuratie-argumenten zijn de vorm --Sectie:Sleutel=waarde; andere vlaggen (--json, --van=…) horen bij de opdracht.
+        var configArgs = args.Where(IsConfigArgument).ToArray();
+        var cfg = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(configArgs).Build();
         var opt = ObpOptions.From(cfg);
+        if (args is ["stempels", .. var stempelArgs])
+        {
+            return StempelCli.Run(stempelArgs.Where(a => !configArgs.Contains(a)).ToArray(), configArgs);
+        }
+
         if (args is ["token", "nieuw", var device, ..])
         {
             if (device != TokenStore.AdminDevice && !Obp.Core.Records.V1.RecordCodecV1.IsValidDeviceId(device))
@@ -42,7 +49,7 @@ public static class Cli
 
         if (args is ["installatie", .. var rest])
         {
-            return Installatie(opt, rest.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray());
+            return Installatie(opt, rest.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray(), configArgs);
         }
 
         if (args is ["pin", ..])
@@ -52,8 +59,19 @@ public static class Cli
             return 0;
         }
 
-        Console.Error.WriteLine("Gebruik: obp-node token nieuw <device_id|beheer> | token lezer <naam> | pin | installatie …  [--Obp:DataDir=<map>]");
+        Console.Error.WriteLine("Gebruik: obp-node token nieuw <device_id|beheer> | token lezer <naam> | pin | installatie … | stempels …  [--Obp:DataDir=<map>]");
         return 2;
+    }
+
+    /// <summary>
+    /// Een configuratie-argument is <c>--Sectie:Sleutel=waarde</c>: een <c>:</c> in de sleutel vóór de <c>=</c> (review B12). Zo blijft
+    /// <c>--van=2027-01-01T10:00:00Z</c> een vlag van de opdracht.
+    /// </summary>
+    public static bool IsConfigArgument(string a)
+    {
+        if (!a.StartsWith("--", StringComparison.Ordinal)) return false;
+        var sleutel = a.IndexOf('=') is var i and >= 0 ? a[2..i] : a[2..];
+        return sleutel.Contains(':');
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions Uit = new(Obp.Node.Api.Endpoints.Json) { WriteIndented = true };
@@ -62,9 +80,21 @@ public static class Cli
     /// <c>installatie nieuw &lt;id&gt;</c> | <c>koppel &lt;id&gt; &lt;device_id&gt;</c> | <c>beschrijving &lt;id&gt; &lt;bestand.json&gt;</c> |
     /// <c>registratie &lt;id&gt; &lt;bestand.json&gt;</c> | <c>toon [&lt;id&gt;]</c>. Schrijft rechtstreeks in de database van de datamap.
     /// </summary>
-    private static int Installatie(ObpOptions opt, string[] a)
+    private static int Installatie(ObpOptions opt, string[] a, string[] configArgs)
     {
-        var store = new RecordStore(opt.DataDir, TimeProvider.System);
+        // Met stempels aan gelden de aanvaardingsregels van versies (ontwerp tijdstempels §7.3, §7.4), ook via de CLI.
+        bool aan;
+        try
+        {
+            aan = StempelCli.Configuratie(configArgs).Stempels.StaatAan;
+        }
+        catch (Obp.Node.Stempels.StempelConfigException e)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 1;
+        }
+
+        var store = new RecordStore(opt.DataDir, TimeProvider.System) { StempelsAan = aan };
         var dienst = new InstallatieDienst(store);
         try
         {

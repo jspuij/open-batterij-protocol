@@ -1,0 +1,21 @@
+#!/bin/sh
+# Tijdstempels (RFC 3161) als gebruiker obp.
+# Gebruik: obp-stempels                  vraagt of tijdstempels aan moeten (standaard ja) en legt de keuze vast
+#          obp-stempels status | aan | uit | controleer | bewijs <device_id> <epoch> <seq> [--json] |
+#                       verifieer <bestand>… [--crl=<bestand>]… | export --van=<tijd> --tot=<tijd> <map>
+set -e
+set -a; . /etc/obp-node.env; set +a
+if [ "$#" -eq 0 ]; then
+  echo "Tijdstempels leggen elk kwartier vast dat de metingen toen al bestonden. Er gaat alleen een hash"
+  echo "(geen meetgegevens) naar FreeTSA en DigiCert, en ook naar GlobalSign."
+  printf 'Tijdstempels aanzetten? [J/n] '
+  read -r antwoord || antwoord=
+  case "$antwoord" in
+    [nN]*) keuze=uit ;;
+    *) keuze=aan ;;
+  esac
+  runuser -u obp -- /opt/obp-node/Obp.Node stempels "$keuze"
+  systemctl try-restart obp-node 2>/dev/null || true
+  exit 0
+fi
+exec runuser -u obp -- /opt/obp-node/Obp.Node stempels "$@"

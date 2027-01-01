@@ -156,6 +156,80 @@ internal static class Schema
             PRIMARY KEY (installatie_id, period_start)
         ) WITHOUT ROWID;
 
+        CREATE TABLE IF NOT EXISTS stempels (
+            volgnummer   INTEGER PRIMARY KEY,
+            kwartier     INTEGER NOT NULL,
+            gebouwd_op   INTEGER NOT NULL,
+            wortel       BLOB    NOT NULL UNIQUE,
+            vorige       INTEGER UNIQUE,
+            aantal       INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS stempel_bladen (
+            volgnummer     INTEGER NOT NULL,
+            deel           TEXT    NOT NULL,
+            idx            INTEGER NOT NULL,
+            soort          TEXT    NOT NULL,
+            blad           BLOB    NOT NULL,
+            device_id      TEXT,
+            epoch          INTEGER,
+            seq            INTEGER,
+            installatie_id TEXT,
+            versiesoort    TEXT,
+            versie         INTEGER,
+            PRIMARY KEY (volgnummer, deel, idx)
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS stempels_gebouwd ON stempels(gebouwd_op);
+        CREATE INDEX IF NOT EXISTS stempel_bladen_keten ON stempel_bladen(device_id, epoch, seq) WHERE soort = 'keten';
+        CREATE INDEX IF NOT EXISTS stempel_bladen_versie ON stempel_bladen(installatie_id, versiesoort, versie) WHERE soort = 'versie';
+
+        CREATE TABLE IF NOT EXISTS stempel_pogingen (
+            id INTEGER PRIMARY KEY, volgnummer INTEGER NOT NULL, dienst TEXT NOT NULL, url TEXT NOT NULL,
+            tijd INTEGER NOT NULL, http INTEGER, uitkomst TEXT NOT NULL, detail TEXT
+        );
+        CREATE INDEX IF NOT EXISTS stempel_pogingen_stempel ON stempel_pogingen(volgnummer, dienst);
+
+        CREATE TABLE IF NOT EXISTS stempel_tokens (
+            id           INTEGER PRIMARY KEY,
+            volgnummer   INTEGER NOT NULL,
+            dienst       TEXT    NOT NULL,
+            rol          TEXT    NOT NULL,
+            url          TEXT    NOT NULL,
+            token        BLOB    NOT NULL,
+            tokenhash    BLOB    NOT NULL UNIQUE,
+            gen_time     INTEGER NOT NULL,
+            accuracy_us  INTEGER,
+            policy       TEXT    NOT NULL,
+            serienummer  BLOB    NOT NULL,
+            signer       BLOB    NOT NULL,
+            ontvangen    INTEGER NOT NULL,
+            status       TEXT    NOT NULL CHECK (status IN ('geldig','afwijkend')),
+            verzonden    INTEGER,
+            UNIQUE (volgnummer, dienst, serienummer)
+        );
+
+        CREATE TABLE IF NOT EXISTS certificaten (
+            hash BLOB PRIMARY KEY, der BLOB NOT NULL, onderwerp TEXT NOT NULL, uitgever TEXT NOT NULL,
+            geldig_van INTEGER NOT NULL, geldig_tot INTEGER NOT NULL, eerst_gezien INTEGER NOT NULL
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS token_certificaten (
+            token INTEGER NOT NULL, certificaat BLOB NOT NULL, PRIMARY KEY (token, certificaat)
+        ) WITHOUT ROWID;
+
+        CREATE TABLE IF NOT EXISTS intrekking (
+            id INTEGER PRIMARY KEY, certificaat BLOB NOT NULL, soort TEXT NOT NULL CHECK (soort IN ('crl','ocsp')),
+            url TEXT NOT NULL, bytes BLOB NOT NULL, this_update INTEGER, next_update INTEGER, opgehaald INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS intrekking_cert ON intrekking(certificaat, opgehaald);
+
+        CREATE TRIGGER IF NOT EXISTS stempel_bladen_dicht BEFORE INSERT ON stempel_bladen
+        WHEN EXISTS (SELECT 1 FROM stempels WHERE volgnummer = NEW.volgnummer)
+        BEGIN SELECT RAISE(ABORT, 'stempel_bladen: de stempel is al opgeslagen, zijn bladen liggen vast'); END;
+
+        CREATE TRIGGER IF NOT EXISTS meta_store_id_vast BEFORE UPDATE ON meta WHEN OLD.key = 'store_id'
+        BEGIN SELECT RAISE(ABORT, 'meta: store_id verandert niet (alleen verwijderen bij herstel)'); END;
+
         {AppendOnly("records")}
         {AppendOnly("arrivals")}
         {AppendOnly("rejected")}
@@ -169,6 +243,13 @@ internal static class Schema
         {AppendOnly("registratie")}
         {AppendOnly("apparaat_installatie")}
         {AppendOnly("installatie_kwartieren")}
+        {AppendOnly("stempels")}
+        {AppendOnly("stempel_bladen")}
+        {AppendOnly("stempel_pogingen")}
+        {AppendOnly("stempel_tokens")}
+        {AppendOnly("certificaten")}
+        {AppendOnly("token_certificaten")}
+        {AppendOnly("intrekking")}
         """;
 
     /// <summary>
@@ -198,17 +279,28 @@ internal static class Schema
         ) WITHOUT ROWID;
         """;
 
-    public const int Version = 3;
+    public const int Version = 4;
 
     /// <summary>
     /// Maakt het schema aan en migreert een bestaande database naar <see cref="Version"/>.
     /// Idempotent en veilig als RecordStore en TokenStore het allebei aanroepen.
     /// </summary>
+    /// <remarks>
+    /// Review B9: een database met een hogere <c>user_version</c> komt van een nieuwere versie van het knooppunt; die wordt niet
+    /// geopend (een oudere versie kent de nieuwe tabellen en regels niet en zou ze stil overslaan). Terug naar een oudere versie
+    /// kan alleen met een reservekopie van vóór de upgrade.
+    /// </remarks>
     public static void Migrate(SqliteConnection c)
     {
         using var tx = c.BeginTransaction(deferred: false);
-        Exec(c, Sql);
         var version = Convert.ToInt32(Scalar(c, "PRAGMA user_version"));
+        if (version > Version)
+        {
+            throw new InvalidOperationException(
+                $"de database heeft schemaversie {version}, deze versie van het knooppunt kent tot en met {Version}; gebruik de nieuwere versie of een reservekopie");
+        }
+
+        Exec(c, Sql);
         if (version < 1)
         {
             // v1: rollen voor tokens, aankomstvolgorde, store-id.
@@ -254,6 +346,13 @@ internal static class Schema
             // v3: installaties, beschrijvings- en registratieversies, koppelingen en definitieve kwartieren. Alleen nieuwe
             // tabellen (hierboven met CREATE TABLE IF NOT EXISTS aangemaakt); bestaande rijen blijven onaangeroerd.
             Exec(c, "PRAGMA user_version = 3");
+        }
+
+        if (version < 4)
+        {
+            // v4: tijdstempels (ontwerp tijdstempels §8.1) en een trigger die UPDATE van store_id weigert. Alleen nieuwe
+            // tabellen en triggers (hierboven aangemaakt); bestaande rijen blijven onaangeroerd.
+            Exec(c, "PRAGMA user_version = 4");
         }
 
         using (var cmd = c.CreateCommand())

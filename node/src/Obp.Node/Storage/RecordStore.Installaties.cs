@@ -33,10 +33,13 @@ public sealed partial class RecordStore
 
     /// <summary>
     /// Vroegste toegestane <c>geldig_vanaf</c> (Unix-s): een kwartiergrens, niet vóór aanmaken + 1 kwartier (ontwerp v1
-    /// §6; zolang er geen verbintenis met een leverancier is, telt het moment van aanmaken).
+    /// §6; zolang er geen verbintenis met een leverancier is, telt het moment van aanmaken). Met stempels (aan, of ooit
+    /// gebouwd) is het kwartiergrens↑(nu) + 1 800 s: dan zit er altijd één volledig stempelmoment met herpogingsruimte
+    /// tussen (ontwerp tijdstempels §7.3).
     /// </summary>
     public long VroegsteGeldigVanaf()
     {
+        if (StempelregelsActief()) return (Now + 899_999) / 900_000 * 900 + 1800;
         var min = Now + 900_000;
         var s = (min + 999) / 1000;
         return (s + 899) / 900 * 900;
@@ -105,6 +108,12 @@ public sealed partial class RecordStore
     public VersieOpgeslagen NieuweBeschrijving(string id, InstallatieBeschrijving b, long? geldigVanaf)
     {
         var inst = Installatie(id) ?? throw new BeheerException(404, $"installatie '{id}' bestaat niet");
+        if (b.Impliciet && StempelregelsActief() && Koppelingen(id).Count(k => RecordCodec.IsValidDeviceId(k.DeviceId)) != 1)
+        {
+            // Ontwerp tijdstempels §7.4: het versieblad legt het v0-apparaat vast; dat moet eenduidig zijn.
+            throw new BeheerException(409, "een impliciete beschrijving vraagt precies één gekoppeld v0-apparaat (met tijdstempels legt de versie het apparaat vast)");
+        }
+
         var fouten = BeschrijvingCodec.Controleer(b, inst.Apparaten);
         var vanaf = ControleerVanaf(geldigVanaf, fouten);
         if (fouten.Count > 0) throw new BeheerException(400, fouten);

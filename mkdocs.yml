@@ -66,12 +66,17 @@ nav:
       - Dag, nacht en PV-bovengrens: rekenregels/pv-bovengrens.md
       - Validatie en zekerheid: rekenregels/validatie.md
       - Maandmethode ter vergelijking: rekenregels/maandmethode.md
+  - Tijdstempels:
+      - Wat tijdstempels bewijzen: tijdstempels/index.md
+      - Tijdige verbintenis: tijdstempels/verbintenis.md
+      - Bewijs en controle: tijdstempels/bewijs.md
   - Knooppunt:
       - Overzicht: knooppunt/index.md
       - Installatie: knooppunt/installatie.md
       - Configuratie en tokens: knooppunt/configuratie.md
       - Lees-API: knooppunt/lees-api.md
       - Opslag en schema: knooppunt/opslag.md
+      - Tijdstempels beheren: knooppunt/tijdstempels.md
       - Beveiliging en beheer: knooppunt/beheer.md
   - Firmware (meetkastje):
       - Overzicht: firmware/index.md

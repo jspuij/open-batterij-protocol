@@ -43,10 +43,11 @@ Deze werkwijze past in een unprivileged LXC-container, een VM of een gewone Linu
 | `obp-node.env` | `/etc/` | omgevingsvariabelen (datamap, poort) |
 | `obp-token` | `/usr/local/sbin/` | token aanmaken als gebruiker `obp` |
 | `obp-pin` | `/usr/local/sbin/` | SPKI-pin van het certificaat tonen |
+| `obp-stempels` | `/usr/local/sbin/` | tijdstempels aan- of uitzetten en beheren als gebruiker `obp` |
 
 ### Stappen
 
-Kopieer `obp-node.tgz` en de vier bestanden uit `deploy/` naar de doelmachine en voer als root uit:
+Kopieer `obp-node.tgz` en de vijf bestanden uit `deploy/` naar de doelmachine en voer als root uit:
 
 ```sh
 # systeemgebruiker en datamap
@@ -60,12 +61,17 @@ tar xzf obp-node.tgz -C /opt/obp-node
 # dienst, omgeving en hulpscripts
 cp obp-node.service /etc/systemd/system/
 cp obp-node.env /etc/
-cp obp-token obp-pin /usr/local/sbin/
-chmod 755 /usr/local/sbin/obp-token /usr/local/sbin/obp-pin
+cp obp-token obp-pin obp-stempels /usr/local/sbin/
+chmod 755 /usr/local/sbin/obp-token /usr/local/sbin/obp-pin /usr/local/sbin/obp-stempels
 
 systemctl daemon-reload
 systemctl enable --now obp-node
+
+# tijdstempels: aan of uit (standaard ja); legt de keuze vast en herstart de dienst
+obp-stempels
 ```
+
+`obp-stempels` legt uit wat tijdstempels doen en vraagt of ze aan moeten. Kies je ja, dan stuurt het knooppunt elk kwartier alleen een hash (geen meetgegevens) naar FreeTSA, DigiCert en GlobalSign. Zie [Tijdstempels beheren](tijdstempels.md) en [Wat tijdstempels bewijzen](../tijdstempels/index.md).
 
 ### De omgeving: `/etc/obp-node.env`
 
@@ -113,13 +119,14 @@ De dienst draait als de onbevoegde gebruiker `obp`. Met `ProtectSystem=strict` e
 
 ### Hulpscripts
 
-Beide scripts lezen `/etc/obp-node.env` en draaien het programma als gebruiker `obp`, zodat de database en het certificaat de juiste eigenaar houden.
+De scripts lezen `/etc/obp-node.env` en draaien het programma als gebruiker `obp`, zodat de database en het certificaat de juiste eigenaar houden.
 
 ```sh
 obp-pin                              # toont de SPKI-pin van het knooppuntcertificaat
 obp-token obp-0123456789ab           # apparaattoken voor een meetkastje
 obp-token --lezer homeassistant      # alleen-lezen token, bijvoorbeeld voor Home Assistant
 obp-token beheer                     # beheertoken (mag lezen, niet aanleveren)
+obp-stempels                         # tijdstempels aan? (standaard ja); daarna status, aan, uit, bewijs, …
 ```
 
 Een token wordt **één keer** getoond. Zie [Configuratie en tokens](configuratie.md#tokens-aanmaken).
@@ -140,6 +147,10 @@ docker run -d --name obp-node --restart unless-stopped \
 docker exec obp-node dotnet Obp.Node.dll pin
 docker exec obp-node dotnet Obp.Node.dll token nieuw obp-0123456789ab
 docker exec obp-node dotnet Obp.Node.dll token lezer homeassistant
+
+# tijdstempels aanzetten (standaard uit) en de container herstarten
+docker exec obp-node dotnet Obp.Node.dll stempels aan
+docker restart obp-node
 ```
 
 In de image staan `Obp__DataDir=/data` en `Obp__Port=8443` al als omgevingsvariabelen. Publiceer de poort alleen op het interne netwerk, bijvoorbeeld `-p 10.0.0.5:8443:8443` (vervang door het eigen LAN-adres van de host).
@@ -211,6 +222,14 @@ Zolang `knooppunt.pfx` blijft bestaan, blijft de pin gelijk, ook na updates en h
 
     Binnen enkele minuten na het eerste voltooide kwartier verschijnt het apparaat met `"chain": "ok"`. Zie [Lees-API](lees-api.md#get-v1devices).
 
+7. **Controleer de tijdstempels** (als je ze aanzette). Ruim twee minuten na het eerste kwartier met records komt de eerste stempel:
+
+    ```sh
+    obp-stempels status
+    ```
+
+    `ooit_geslaagd` wordt `true` en `foutreeks` blijft 0. Zie [Tijdstempels beheren](tijdstempels.md#status).
+
 ## Bijwerken
 
 ```sh
@@ -220,3 +239,5 @@ systemctl start obp-node
 ```
 
 `/var/lib/obp` (database, blokken, certificaat) blijft staan. Schemamigraties draaien automatisch zodra het knooppunt de database na de start voor het eerst opent; maak vooraf een back-up. Zie [Beveiliging en beheer](beheer.md#updates-en-migraties).
+
+Kopieer bij een upgrade naar een versie met tijdstempels ook `obp-stempels` naar `/usr/local/sbin/`. Tijdstempels staan na de upgrade uit tot je kiest: `obp-stempels` (vraagt het) of `obp-stempels aan|uit`. Terug naar een oudere versie kan daarna alleen met een back-up van vóór de upgrade.

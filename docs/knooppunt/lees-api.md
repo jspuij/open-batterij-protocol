@@ -29,6 +29,9 @@ Deze pagina is de referentie van de HTTP-API van het knooppunt. De aanlever-endp
 | `GET` | `/v1/installaties/{id}` | `lezer`, `beheer` | Eén installatie met apparaten en alle versies van beschrijving en registratie |
 | `GET` | `/v1/installaties/{id}/kwartieren` | `lezer`, `beheer` | Gecombineerde kwartieren met correctie |
 | `POST` | `/v1/installaties…` | `beheer` | Installaties beheren, zie [Configuratie](configuratie.md#installaties) |
+| `GET` | `/v1/stempels`, `/v1/stempels/status`, `/v1/stempels/{volgnummer}`, `…/tokens/{id}` | `lezer`, `beheer` | [Tijdstempels](#tijdstempels): stempels, tokens en status |
+| `GET` | `/v1/devices/{id}/records/{epoch}/{seq}/bewijs`, `/v1/installaties/{id}/beschrijvingen/{versie}/bewijs`, `…/registraties/{versie}/bewijs` | `lezer`, `beheer` | [Bewijs](#bewijs) voor een record of versie |
+| `GET` | `/v1/certificaten/{hash}` | `lezer`, `beheer` | Een bewaard certificaat van een tijdstempeldienst |
 | `GET` | `/v1/tijd` | elk token | Tijd van het knooppunt (ms) |
 
 ### Statuscodes in het kort
@@ -516,7 +519,12 @@ Een apparaatbeschrijving (`d`) op recordhash (64 hex-tekens). Antwoord in JSON:
 
 ## `GET /v1/installaties/{id}`
 
-De installatie met `apparaten` (`device_id`, `aangemaakt`), `beschrijvingen` en `registraties`. Elke versie heeft `versie`, `hash` (hex), `geldig_vanaf`, `aangemaakt`, `inhoud` (de JSON-weergave van de [beschrijving of registratie](../protocol/installatie.md), informatief), `cbor` (de opgeslagen bytes in base64; de hash gaat daarover) en `verbintenis` (gereserveerd, nu altijd `null`). `404` als de installatie niet bestaat.
+De installatie met `apparaten` (`device_id`, `aangemaakt`), `beschrijvingen` en `registraties`. Elke versie heeft `versie`, `hash` (hex), `geldig_vanaf`, `aangemaakt`, `inhoud` (de JSON-weergave van de [beschrijving of registratie](../protocol/installatie.md), informatief), `cbor` (de opgeslagen bytes in base64; de hash gaat daarover) en `verbintenis`. `404` als de installatie niet bestaat.
+
+| Veld | Betekenis |
+|---|---|
+| `verbintenis` | Per tijdstempeldienst de vroegste stempel die de versie dekt en de verbintenistijd (`genTime + accuracy`, Unix-ms): `{"freetsa": {"stempel": 12, "tijd": 1798764151000}, …}`. `null` zolang geen stempel met een geldig token de versie dekt. |
+| `geldig_vanaf_eff` | Alleen aanwezig als de [verbintenisregel](../tijdstempels/verbintenis.md#installatiebeschrijvingen-en-registraties) ooit begon. Het eerste kwartier (Unix-s) waarin de versie ingaat: `geldig_vanaf`, of later als ze pas daarna verbonden raakte; `null` zolang ze niet verbonden is. Dat een nieuwere versie haar daarna vervangt, staat hier niet in. |
 
 ## `GET /v1/installaties/{id}/kwartieren`
 
@@ -527,7 +535,7 @@ Gecombineerde kwartieren van een installatie: per kwartier de records van alle a
 | `van` | Begin in seconden; naar beneden afgerond op een kwartier. |
 | `tot` | Einde (exclusief) in seconden; naar boven afgerond op een kwartier. Ten hoogste 8 dagen na `van`. |
 
-Kwartieren vóór de eerste `geldig_vanaf` en kwartieren die nog niet voorbij zijn, staan er niet in.
+Kwartieren vóór de eerste `geldig_vanaf` en kwartieren die nog niet voorbij zijn, staan er niet in. Onder de verbintenisregel begint een nieuwe installatie pas bij het eerste kwartier met een [verbonden](../tijdstempels/verbintenis.md#installatiebeschrijvingen-en-registraties) beschrijving.
 
 ```json
 {
@@ -578,14 +586,15 @@ Kwartieren vóór de eerste `geldig_vanaf` en kwartieren die nog niet voorbij zi
 | Veld | Betekenis |
 |---|---|
 | `status` | `voorlopig` tot de definitieve termijn voorbij is (plus 5 s marge voor lopende transacties), daarna `definitief`. |
-| `geldig`, `reden` | Ongeldig met de eerste reden, in deze voorrang: `conflict`, `schema`, `config`, `wissel`, `gat`, `ontbreekt`, `klok`, daarna een status van een kritiek kanaal (`auth`, `timeout`, …) of een reden uit de rekenregels (`reset`, `monsters`, `te-groot`, `soc`, …). `intern`: een onverwachte fout in het combineren of rekenen; alleen dat kwartier is ongeldig (met de vervalregel), de volgende rekenen door. |
+| `geldig`, `reden` | Ongeldig met de eerste reden, in deze voorrang: `conflict`, `schema`, `config`, `wissel`, `gat`, `ontbreekt`, `onverbonden` (het record is binnen maar niet tijdig verbonden, zie [Tijdige verbintenis](../tijdstempels/verbintenis.md)), `klok`, daarna een status van een kritiek kanaal (`auth`, `timeout`, …) of een reden uit de rekenregels (`reset`, `monsters`, `te-groot`, `soc`, …). `intern`: een onverwachte fout in het combineren of rekenen; alleen dat kwartier is ongeldig (met de vervalregel), de volgende rekenen door. |
 | `details` | Alle gevonden problemen als tekst, ook die na de eerste reden; ook vlaggen die het kwartier niet ongeldig maken (bijvoorbeeld een conflict bij een hulpapparaat). Informatief. |
 | `definitief_op` | Unix-seconden waarop het kwartier definitief wordt of werd: einde + de [definitieve termijn](../rekenregels/index.md#voorlopig-en-definitief) over de kritieke kanalen, en nooit eerder dan `definitief_op` van het vorige kwartier. |
 | `beschrijving_*`, `registratie_*` | Versie en hash van de documenten waaronder gerekend is. |
-| `bibliotheek`, `combinator`, `eta_tabel` | Versies van de rekenregels, de combinator en de η-tabel. |
+| `bibliotheek`, `combinator`, `eta_tabel` | Versies van de rekenregels, de combinator en de η-tabel. Kwartieren onder de verbintenisregel noemen een nieuwere combinatorversie dan kwartieren daarvoor. |
+| `verbintenisregel` | `true` als de [verbintenisregel](../tijdstempels/verbintenis.md#de-regel-op-het-knooppunt) voor dit kwartier gold. Het veld ontbreekt als hij niet gold, zodat kwartieren van vóór de eerste geslaagde stempel gelijk blijven. |
 | `nacht` | Nacht volgens de [rekenregels](../rekenregels/pv-bovengrens.md#dag-en-nacht). |
 | `wissel` | Eerste kwartier onder een nieuwe beschrijvings- of registratieversie. |
-| `rollen` | Per rol: kanaal, of de rol kritiek is, de status van het kanaal, `herkomst` (apparaat, epoch en `seq` van het gebruikte record), de stand-intervallen `begin` en `eind` (`lo`/`hi`), bij SoC `soc_min`, en een `reden` als de rol niet bruikbaar is. |
+| `rollen` | Per rol: kanaal, of de rol kritiek is, de status van het kanaal, `herkomst` (apparaat, epoch en `seq` van het gebruikte record; onder de verbintenisregel ook `verbonden`: per primaire dienst de `stempel` en de verbintenistijd `tijd` in Unix-ms), de stand-intervallen `begin` en `eind` (`lo`/`hi`), bij SoC `soc_min`, en een `reden` als de rol niet bruikbaar is. |
 | `klok` | Per apparaat de afwijking en onzekerheid tegenover de meter op de eindgrens (ms). |
 | `wacht_op` | Apparaten waarvan een voorlopig kwartier nog een record verwacht. |
 | `resultaat` | De berekening (ook bij een ongeldig kwartier: dan correctie 0 en de vervalregel op `g`). `null` als er niet gerekend kon worden (geen registratie). Velden zoals in de [uitvoer van de rekenregels](../rekenregels/index.md#uitvoer). |
@@ -600,6 +609,73 @@ Kwartieren vóór de eerste `geldig_vanaf` en kwartieren die nog niet voorbij zi
 - Een gemeld gat (`gap`-record of een seq-gat dat de seqs van het kwartier omvat) houdt een kwartier niet tegen: het is dan ongeldig met `gat` zonder te wachten.
 
 Statuscodes: `400` bij ontbrekende of ongeldige `van`/`tot` of een venster langer dan 8 dagen (body: JSON-string met de reden), `404` als de installatie niet bestaat, `401`/`403` zoals hierboven.
+
+## Tijdstempels
+
+Endpoints van de [tijdstempels](tijdstempels.md), voor een lezer- of beheertoken. Een lezer mag alle installaties lezen, dus ook alle deelbomen. Tijden in ms zijn Unix-milliseconden; `kwartier` is het einde van het gestempelde kwartier in Unix-seconden. Hashes zijn hex.
+
+### `GET /v1/stempels/status`
+
+Of tijdstempels aan staan, per dienst het laatste geldige token, de foutreeks en de klokafwijking, per dag (laatste 7 dagen) het aantal geslaagde, mislukte en gedeeltelijke stempels, waarschuwingen en een eventuele fout. Zie [Status](tijdstempels.md#status) voor een voorbeeld en de velden.
+
+### `GET /v1/stempels?van=<s>&tot=<s>`
+
+Stempels met een kwartier in [`van`, `tot`). Zonder parameters de laatste 24 uur; het venster is hoogstens 8 dagen.
+
+```json
+{
+  "van": 1798761600,
+  "tot": 1798765200,
+  "stempels": [
+    {
+      "volgnummer": 12, "kwartier": 1798762500, "gebouwd_op": 1798762650123,
+      "wortel": "5a2b413c…2e04bc", "vorige": 11, "aantal": 5,
+      "primair": ["digicert", "freetsa"], "store_id": "0123456789abcdef0123456789abcdef",
+      "status": "geslaagd", "gedeeltelijk": false,
+      "tokens": [
+        { "id": 31, "dienst": "freetsa", "rol": "primair", "url": "https://freetsa.org/tsr",
+          "gen_time": 1798762651742, "accuracy_us": 500000, "status": "geldig",
+          "ontvangen": 1798762652010, "tokenhash": "528a425d…25ea65", "signer": "9f1c…" }
+      ]
+    }
+  ]
+}
+```
+
+| Veld | Betekenis |
+|---|---|
+| `volgnummer`, `vorige` | Nummer van de stempel en van de direct voorafgaande stempel (`null` bij de eerste). |
+| `gebouwd_op` | Bouwtijd volgens de klok van het knooppunt (ms). |
+| `aantal` | Aantal bladen over alle niveaus. |
+| `primair` | De primaire diensten uit het kopblad. |
+| `store_id` | De `store_id` uit het kopblad. |
+| `status` | `geslaagd` (minstens één geldig token), `bezig` (de stempel loopt nog) of `mislukt`. |
+| `gedeeltelijk` | `true` als een primaire dienst uit het kopblad geen geldig token gaf. |
+| `tokens[]` | Per token: dienst, rol en URL bij ontvangst, `gen_time` (ms), `accuracy_us` (`null` als het token geen accuracy heeft; dan geldt 60 s), `status` (`geldig` of `afwijkend`), `ontvangen` (ms), de tokenhash en de SHA-256 van het signer-certificaat. |
+
+`400` als `van` of `tot` ongeldig is, `tot` ≤ `van`, of het venster langer is dan 8 dagen.
+
+### `GET /v1/stempels/{volgnummer}`
+
+Eén stempel: `stempel` (zoals hierboven), `bladen` (per deelsleutel de bladen in volgorde als hex; `""` is de bovenboom) en `pogingen`, het logboek van alle verzoeken met `dienst`, `url`, `tijd` (ms), `http`, `uitkomst` (`geldig`, `afwijkend`, `fout`, `geweigerd` of `ongeldig`) en `detail`. `404` als de stempel niet bestaat.
+
+### `GET /v1/stempels/{volgnummer}/tokens/{id}`
+
+Het token als `application/timestamp-reply`: een opnieuw opgebouwd antwoord (status *granted*) zonder certificaten, direct bruikbaar met `openssl ts -reply -in`. `404` als het token niet bij die stempel hoort.
+
+### Bewijs
+
+| Pad | Onderwerp |
+|---|---|
+| `GET /v1/devices/{id}/records/{epoch}/{seq}/bewijs` | Eén record |
+| `GET /v1/installaties/{id}/beschrijvingen/{versie}/bewijs` | Een versie van de installatiebeschrijving |
+| `GET /v1/installaties/{id}/registraties/{versie}/bewijs` | Een versie van het registratieblok |
+
+Het [bewijs](../tijdstempels/bewijs.md#het-bewijsformaat) als CBOR (`application/cbor`, standaard) of met `Accept: application/json` als JSON. `404` zolang er geen stempel met een geldig token is die het onderwerp dekt, of als het onderwerp niet bestaat; `400` als epoch of `seq` geen geheel getal is.
+
+### `GET /v1/certificaten/{hash}`
+
+Een bewaard certificaat (`application/pkix-cert`, DER) op SHA-256 van de DER-bytes. `400` als de hash geen 64 hex-tekens is, `404` als het certificaat onbekend is.
 
 ## `GET /v1/tijd`
 

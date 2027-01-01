@@ -13,7 +13,7 @@ OBP wil dat aantonen mogelijk maken:
 
 - **zonder fabrikantcloud**: de meetdata komen lokaal uit de apparaten;
 - **zonder centraal platform**: elk huishouden draait een eigen knooppunt;
-- **met controleerbare data**: records met een hashketen, ruwe meetblokken op het eigen interval van elke bron, en rekenregels die bij twijfel altijd de lagere correctie geven.
+- **met controleerbare data**: records met een hashketen, onafhankelijke tijdstempels, ruwe meetblokken op het eigen interval van elke bron, en rekenregels die bij twijfel altijd de lagere correctie geven.
 
 ## Onderdelen
 
@@ -34,6 +34,7 @@ flowchart LR
 | Protocol | Records in deterministische CBOR, apparaatbeschrijving en kanalen, hashketen, gat-records, meetblokken, installaties, transport met acks | [Protocol](protocol/index.md) |
 | Rekenregels | Correctie met de pot-methode, PV-bovengrens, validatie | [Rekenregels](rekenregels/index.md) |
 | Knooppunt | .NET-dienst in het eigen netwerk: ontvangt, controleert en bewaart alles, alleen toevoegend | [Knooppunt](knooppunt/index.md) |
+| Tijdstempels | Elk kwartier een hash bij onafhankelijke tijdstempeldiensten, zodat iedereen kan nagaan dat records uiterlijk op een tijdstip bestonden | [Tijdstempels](tijdstempels/index.md) |
 | Meetkastje | ESP-IDF-firmware voor een ESP32-S3: leest de bronnen, buffert en levert betrouwbaar af | [Firmware](firmware/index.md) |
 | Home Assistant | Integratie en kaarten: kwartierwaarden, statistieken en de correctie | [Home Assistant](home-assistant/index.md) |
 

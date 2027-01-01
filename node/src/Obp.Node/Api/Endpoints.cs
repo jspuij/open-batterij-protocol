@@ -22,6 +22,7 @@ public static class Endpoints
         app.MapGet("/v1/beschrijvingen/{hash}", GetDescription);
         app.MapGet("/v1/tijd", GetTime);
         app.MapInstallaties();
+        app.MapStempels();
     }
 
     /// <summary>JSON van de leesinterface: snake_case; sleutels van maps (kanaal- en bronnamen) blijven letterlijk.</summary>
@@ -55,7 +56,7 @@ public static class Endpoints
         }
     }
 
-    private static IResult? Reader(HttpContext ctx, TokenStore tokens) =>
+    internal static IResult? Reader(HttpContext ctx, TokenStore tokens) =>
         Caller(ctx, tokens) switch
         {
             null => Results.Unauthorized(),
@@ -196,7 +197,7 @@ public static class Endpoints
         return Results.Bytes(w.Encode(), Cbor);
     }
 
-    private static byte[]? ParseHash(string hex)
+    internal static byte[]? ParseHash(string hex)
     {
         if (hex.Length != 64) return null;
         try

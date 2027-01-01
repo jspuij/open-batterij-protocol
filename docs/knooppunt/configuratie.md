@@ -11,6 +11,7 @@ Alle opties staan onder de sectie `Obp`.
 | `Obp:DataDir` | `data` (relatief aan de werkmap) | Map voor `obp.db`, `blokken/` en `knooppunt.pfx`. Wordt omgezet naar een absoluut pad en aangemaakt als hij niet bestaat. |
 | `Obp:Port` | `8443` | TCP-poort voor HTTPS. Het knooppunt luistert op alle interfaces (IPv4 en IPv6). |
 | `Obp:Https` | `true` | Alleen de letterlijke waarde `false` (hoofdletterongevoelig) zet HTTPS uit. Bedoeld voor tests en ontwikkeling; zie de waarschuwing hieronder. |
+| `Obp:Stempels:…` | uit | Tijdstempels: aan of uit, diensten, ankers en termijnen. Zie [Tijdstempels beheren](tijdstempels.md#overige-opties). |
 
 Vaste grenzen (niet instelbaar):
 
@@ -70,7 +71,7 @@ Het knooppunt gebruikt de standaardconfiguratie van ASP.NET Core. Latere bronnen
     ```
 
 !!! note "Beheeropdrachten lezen geen appsettings"
-    De subopdrachten `token` en `pin` lezen alleen omgevingsvariabelen en `--Obp:…`-argumenten, niet `appsettings.json`. Zet de datamap daarom in de omgeving (zoals `obp-token` en `obp-pin` doen) of geef hem mee met `--Obp:DataDir=…`. Anders schrijft de opdracht naar `./data` in de huidige map.
+    De subopdrachten `token` en `pin` lezen alleen omgevingsvariabelen en `--Obp:…`-argumenten, niet `appsettings.json`. De subopdracht `stempels` leest wel `appsettings.json` naast het programma, plus de keuze in `stempels.json` in de datamap, zodat hij dezelfde diensten ziet als de dienst. Zet de datamap daarom in de omgeving (zoals `obp-token` en `obp-pin` doen) of geef hem mee met `--Obp:DataDir=…`. Anders schrijft de opdracht naar `./data` in de huidige map.
 
 ### Logging
 
@@ -78,7 +79,7 @@ Logniveaus stel je in onder `Logging:LogLevel`, zoals in elke ASP.NET Core-toepa
 
 ## Beheeropdrachten (CLI)
 
-Het programma `Obp.Node` start de webserver, tenzij het eerste argument `token`, `pin` of `installatie` is.
+Het programma `Obp.Node` start de webserver, tenzij het eerste argument `token`, `pin`, `installatie` of `stempels` is.
 
 | Opdracht | Effect |
 |---|---|
@@ -87,6 +88,7 @@ Het programma `Obp.Node` start de webserver, tenzij het eerste argument `token`,
 | `Obp.Node token lezer <naam>` | Maakt een **lezer-token** (rol `lezer`) met een vrij te kiezen naam, bijvoorbeeld `homeassistant`. |
 | `Obp.Node pin` | Toont de SPKI-pin van het certificaat in de datamap (maakt het certificaat aan als het nog niet bestaat). |
 | `Obp.Node installatie …` | Installaties beheren, zie [Installaties](#installaties). |
+| `Obp.Node stempels …` | Tijdstempels: `status`, `aan`, `uit`, `controleer`, `bewijs`, `verifieer` en `export`. Zie [Tijdstempels beheren](tijdstempels.md#beheeropdrachten). |
 
 Elke opdracht accepteert `--Obp:DataDir=<map>`. Een onbekende opdracht geeft een gebruiksmelding en afsluitcode 2.
 
@@ -111,6 +113,8 @@ Op een systemd-installatie gebruik je de hulpscripts uit `node/deploy/`, die de 
 | `obp-token beheer` | `Obp.Node token nieuw beheer` |
 | `obp-token --lezer <naam>` | `Obp.Node token lezer <naam>` |
 | `obp-pin` | `Obp.Node pin` |
+| `obp-stempels` | zonder argument: vraagt of tijdstempels aan moeten (standaard ja), legt de keuze vast en herstart de dienst |
+| `obp-stempels <opdracht> …` | `Obp.Node stempels <opdracht> …` |
 
 Draai de opdrachten als dezelfde gebruiker als de dienst. Maak je als root een token aan met het programma zelf, dan kan `obp.db` (of de WAL-bestanden) eigendom van root worden en kan de dienst niet meer schrijven.
 
@@ -160,6 +164,7 @@ Elk token heeft precies één rol. De rol bepaalt per endpoint wat mag.
 | `GET /v1/devices/{id}/quarters` | 403 | ✅ (alle apparaten) | ✅ (alle apparaten) | 401 |
 | `GET /v1/installaties`, `GET /v1/installaties/{id}`, `GET /v1/installaties/{id}/kwartieren` | 403 | ✅ | ✅ | 401 |
 | `POST /v1/installaties`, `…/{id}/apparaten`, `…/{id}/beschrijvingen`, `…/{id}/registraties` | 403 | 403 | ✅ | 401 |
+| `GET /v1/stempels*`, `GET …/bewijs`, `GET /v1/certificaten/{hash}` | 403 | ✅ | ✅ | 401 |
 
 - Een **apparaattoken** hoort bij één apparaat-id. Records met een ander `device_id` worden geweigerd (`ander-apparaat`), en een blok wordt alleen aangenomen als een record van datzelfde apparaat ernaar verwijst. Een apparaattoken kan niets lezen, ook niet de eigen gegevens.
 - Een **lezer-token** kan alleen lezen. Op een schrijvend endpoint krijgt het 403 en geen 401: zo start Home Assistant geen onterechte herauthenticatie.

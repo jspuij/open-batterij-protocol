@@ -35,6 +35,9 @@ Knooppunt
 Lezer
 :   Een tokenrol die alleen mag lezen, bijvoorbeeld Home Assistant.
 
+Merkle-boom
+:   Een boom van hashes waarvan alleen de wortel getekend hoeft te worden. Met een kort pad van hashes is aan te tonen dat een blad in de boom zat. OBP volgt RFC 9162. Zie [Bewijs en controle](tijdstempels/bewijs.md).
+
 Meetkastje
 :   Het ESP32-S3-apparaat dat de bronnen uitleest en records maakt.
 
@@ -58,6 +61,18 @@ SoC
 
 SPKI-pin
 :   Een SHA-256-hash van de publieke sleutel uit een TLS-certificaat. Daarmee vertrouwen meetkastje en Home Assistant precies één knooppunt, ook met een zelfondertekend certificaat.
+
+Stempel
+:   Eén Merkle-boom over de nieuwe records en installatieversies van een kwartier, met een volgnummer, waarvan de wortel bij tijdstempeldiensten is getekend. Zie [Tijdstempels](tijdstempels/index.md).
+
+Store-id (`store_id`)
+:   Willekeurige identiteit van de database van een knooppunt. Staat in de antwoorden van de lees-API en in het kopblad van elke stempel; een nieuwe `store_id` betekent een andere of teruggezette database.
+
+Tijdige verbintenis
+:   Een record of versie ligt kort na het kwartier aantoonbaar buiten het huis vast: door tijdstempels van elke vertrouwde dienst binnen `q_einde` + 105 minuten, of (gepland) door aflevering bij de leverancier. Een record dat niet tijdig verbonden is, telt niet (`onverbonden`). Zie [Tijdige verbintenis](tijdstempels/verbintenis.md).
+
+Tijdstempeldienst (TSA)
+:   Een dienst die volgens RFC 3161 ondertekent dat een hash op of vóór een tijdstip bestond. Het ondertekende antwoord heet een *token*. Het knooppunt gebruikt standaard FreeTSA, DigiCert en GlobalSign.
 
 TOFU
 :   *Trust on first use*: de pin wordt bij het eerste contact vastgelegd en daarna gecontroleerd.

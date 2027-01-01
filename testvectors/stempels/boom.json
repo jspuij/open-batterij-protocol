@@ -1,0 +1,257 @@
+{
+  "toelichting": "Bladen (deterministische CBOR, ontwerp tijdstempels §3.2) met blad_hash = SHA-256(00 ‖ blad); RFC 9162-bomen over gesorteerde ketenbladen met wortel en inclusiepaden; en één stempel met twee deelbomen (§3.3).",
+  "bladen": [
+    {
+      "naam": "kop",
+      "soort": "kop",
+      "hex": "a700636b6f700101025000112233445566778899aabbccddeeff0301041a6b36f004051b000001a2ce9bda0b06826864696769636572746766726565747361",
+      "blad_hash": "12e53323af288b22a21d735b6144ec13f775693b086ea81774cdab7b12a708f5",
+      "diag": "{0: \"kop\", 1: 1, 2: h'00112233445566778899aabbccddeeff', 3: 1, 4: 1798762500, 5: 1798762650123, 6: [\"digicert\", \"freetsa\"]}"
+    },
+    {
+      "naam": "vorige",
+      "soort": "vorige",
+      "hex": "a40066766f726967650101025820159f74a1a1ae3a3f7321fcbd1fef420c0b7f25f7e49b3e8c5f6b2ccb043de79203825820528a425d4e20eb59dddc7eaded4fa84e178d59dd50a2c5da1d5e503b9925ea6558208066dcd8cd831c84ab3681197e02ec6990b99bda3fb02ee01b47496442986c24",
+      "blad_hash": "68da034b2c5e9d5fc2b8b374a7d199986f03d228ea0c23ec8a3a885c417b0c39",
+      "diag": "{0: \"vorige\", 1: 1, 2: h'159f74a1a1ae3a3f7321fcbd1fef420c0b7f25f7e49b3e8c5f6b2ccb043de792', 3: [h'528a425d4e20eb59dddc7eaded4fa84e178d59dd50a2c5da1d5e503b9925ea65', h'8066dcd8cd831c84ab3681197e02ec6990b99bda3fb02ee01b47496442986c24']}"
+    },
+    {
+      "naam": "vorige-zonder-tokens",
+      "soort": "vorige",
+      "hex": "a40066766f726967650107025820fcab9988bc4696cb004e71a8f2aef1f7a77ad8fe2fa45c06a8d2fec15bd5dd2f0380",
+      "blad_hash": "e1e3f22a895c053bf076a92a87cbe05d36a647f07c1611d595c9dd44eb1a07b2",
+      "diag": "{0: \"vorige\", 1: 7, 2: h'fcab9988bc4696cb004e71a8f2aef1f7a77ad8fe2fa45c06a8d2fec15bd5dd2f', 3: []}"
+    },
+    {
+      "naam": "deel",
+      "soort": "deel",
+      "hex": "a300646465656c01657468756973025820936d79e417fa054ccc657bb3a1586f57e34bd66ef8c76a4465b510e45b5e5a4a",
+      "blad_hash": "cda981dd27d5fb3d309f96a6808cbecf1bba2ab396d08f23fc4cf7d412c7f81a",
+      "diag": "{0: \"deel\", 1: \"thuis\", 2: h'936d79e417fa054ccc657bb3a1586f57e34bd66ef8c76a4465b510e45b5e5a4a'}"
+    },
+    {
+      "naam": "deel-apparaat",
+      "soort": "deel",
+      "hex": "a300646465656c01781961707061726161743a6f62702d303132333435363738396162025820367dae455b052c74d6ba8bb4968a45ae7ae933aacc8b8a3df33955590c87e262",
+      "blad_hash": "2a09da9bccf2b0f18aaa7a1b3b2e1c9b1bf61a28f5a9c8c3f53de2cef4e7113c",
+      "diag": "{0: \"deel\", 1: \"apparaat:obp-0123456789ab\", 2: h'367dae455b052c74d6ba8bb4968a45ae7ae933aacc8b8a3df33955590c87e262'}"
+    },
+    {
+      "naam": "keten-v0",
+      "soort": "keten",
+      "hex": "a500656b6574656e01706f62702d303132333435363738396162020703182a045820c53003c4d09275495646eb40c697113297ba9b4b40bb9a37e8e5199b5eebaacf",
+      "blad_hash": "e23654b48332900ef8ade775ed78884cb9cb5594caf71d4bcfb568b06c4c87fd",
+      "diag": "{0: \"keten\", 1: \"obp-0123456789ab\", 2: 7, 3: 42, 4: h'c53003c4d09275495646eb40c697113297ba9b4b40bb9a37e8e5199b5eebaacf'}"
+    },
+    {
+      "naam": "keten-v1",
+      "soort": "keten",
+      "hex": "a500656b6574656e017265737033323a303132333435363738396162020103030458207322e1c393bf2dffd7c20450a6b421b8681388696b5faee4e5d21cf2d358eb58",
+      "blad_hash": "5b4d0a6754c69dc9e4e8a0bc9a3f518fcecfba7052364e14a34146d9602ae9d2",
+      "diag": "{0: \"keten\", 1: \"esp32:0123456789ab\", 2: 1, 3: 3, 4: h'7322e1c393bf2dffd7c20450a6b421b8681388696b5faee4e5d21cf2d358eb58'}"
+    },
+    {
+      "naam": "versie-beschrijving",
+      "soort": "versie",
+      "hex": "a6006676657273696501657468756973026c626573636872696a76696e670302045820f7325c75ae24e493783648623e9aa574ebdfa56629e70fa7632377c0c18d36dd051a6b36f388",
+      "blad_hash": "2dc45fc8a1eb0d4a51530ac3139f294af27b39eb1486f15bef487efcc88c6f1f",
+      "diag": "{0: \"versie\", 1: \"thuis\", 2: \"beschrijving\", 3: 2, 4: h'f7325c75ae24e493783648623e9aa574ebdfa56629e70fa7632377c0c18d36dd', 5: 1798763400}"
+    },
+    {
+      "naam": "versie-registratie",
+      "soort": "versie",
+      "hex": "a6006676657273696501657468756973026b726567697374726174696503010458202c2fe9989ff7a7cf4d328c13509836de960218b976347eb16acb55022110c16d051a6b36ec80",
+      "blad_hash": "28aa303aaad08a8b6274a0239b5aae40ee2fda7a26c3addb04b91678f8a68638",
+      "diag": "{0: \"versie\", 1: \"thuis\", 2: \"registratie\", 3: 1, 4: h'2c2fe9989ff7a7cf4d328c13509836de960218b976347eb16acb55022110c16d', 5: 1798761600}"
+    },
+    {
+      "naam": "versie-impliciet",
+      "soort": "versie",
+      "hex": "a7006676657273696501657468756973026c626573636872696a76696e67030104582072a8c20ea9209e6b139fa731e00371c7da7803ba4dea8e16b1c0e8f025305ce4051a6b36ec8006706f62702d303132333435363738396162",
+      "blad_hash": "0b468095495f626a5642223b9d8a71c7d421aad24567c22cbc4c73c4057a0dba",
+      "diag": "{0: \"versie\", 1: \"thuis\", 2: \"beschrijving\", 3: 1, 4: h'72a8c20ea9209e6b139fa731e00371c7da7803ba4dea8e16b1c0e8f025305ce4', 5: 1798761600, 6: \"obp-0123456789ab\"}"
+    }
+  ],
+  "bomen": [
+    {
+      "naam": "1 bladen",
+      "bladen": [
+        "a500656b6574656e01706f62702d303132333435363738396162020703010458203dba37bb0871edefb95b6655128dbe1922522f17be0cd1089ef7dd45c9badcd1"
+      ],
+      "wortel": "3417310255c642826ce0b0682c364ffc7ecfc8415f30621ad4db87fbb936cd0b",
+      "paden": [
+        {
+          "leaf_index": 0,
+          "tree_size": 1,
+          "pad": []
+        }
+      ]
+    },
+    {
+      "naam": "2 bladen",
+      "bladen": [
+        "a500656b6574656e01706f62702d303132333435363738396162020703010458203dba37bb0871edefb95b6655128dbe1922522f17be0cd1089ef7dd45c9badcd1",
+        "a500656b6574656e01706f62702d3031323334353637383961620207030204582055f3858e9bf30865a06984a61ea4e7c0f078549cd1106a11281ab39ff8cd7801"
+      ],
+      "wortel": "99489903e925cc9c5159b912d0001e96fb505b2d00d0c959af3de5af11808f27",
+      "paden": [
+        {
+          "leaf_index": 0,
+          "tree_size": 2,
+          "pad": [
+            "650b9ba63d24e2c12218735e4d94f5e42175764e0f533a65defd624d963d3a7e"
+          ]
+        },
+        {
+          "leaf_index": 1,
+          "tree_size": 2,
+          "pad": [
+            "3417310255c642826ce0b0682c364ffc7ecfc8415f30621ad4db87fbb936cd0b"
+          ]
+        }
+      ]
+    },
+    {
+      "naam": "3 bladen",
+      "bladen": [
+        "a500656b6574656e01706f62702d303132333435363738396162020703010458203dba37bb0871edefb95b6655128dbe1922522f17be0cd1089ef7dd45c9badcd1",
+        "a500656b6574656e01706f62702d3031323334353637383961620207030204582055f3858e9bf30865a06984a61ea4e7c0f078549cd1106a11281ab39ff8cd7801",
+        "a500656b6574656e01706f62702d303132333435363738396162020703030458207322e1c393bf2dffd7c20450a6b421b8681388696b5faee4e5d21cf2d358eb58"
+      ],
+      "wortel": "daedec3b8481d269d7cc9e546e4743d4ef60f9c09fd4932d16b40e7e343a1900",
+      "paden": [
+        {
+          "leaf_index": 0,
+          "tree_size": 3,
+          "pad": [
+            "650b9ba63d24e2c12218735e4d94f5e42175764e0f533a65defd624d963d3a7e",
+            "d1bd05d1219e309e2eba28bc06ab2a895b33ccc0ac0693aa58a4879445af6318"
+          ]
+        },
+        {
+          "leaf_index": 1,
+          "tree_size": 3,
+          "pad": [
+            "3417310255c642826ce0b0682c364ffc7ecfc8415f30621ad4db87fbb936cd0b",
+            "d1bd05d1219e309e2eba28bc06ab2a895b33ccc0ac0693aa58a4879445af6318"
+          ]
+        },
+        {
+          "leaf_index": 2,
+          "tree_size": 3,
+          "pad": [
+            "99489903e925cc9c5159b912d0001e96fb505b2d00d0c959af3de5af11808f27"
+          ]
+        }
+      ]
+    },
+    {
+      "naam": "7 bladen",
+      "bladen": [
+        "a500656b6574656e01706f62702d303132333435363738396162020703010458203dba37bb0871edefb95b6655128dbe1922522f17be0cd1089ef7dd45c9badcd1",
+        "a500656b6574656e01706f62702d3031323334353637383961620207030204582055f3858e9bf30865a06984a61ea4e7c0f078549cd1106a11281ab39ff8cd7801",
+        "a500656b6574656e01706f62702d303132333435363738396162020703030458207322e1c393bf2dffd7c20450a6b421b8681388696b5faee4e5d21cf2d358eb58",
+        "a500656b6574656e01706f62702d30313233343536373839616202070304045820a2b360096f137fc59d82b5ac580e611ca8cf38a114e63c07ed68e3e16c88f79e",
+        "a500656b6574656e01706f62702d3031323334353637383961620207030504582028fdd77254977237364a167ba289ff718fbe76799cfd983dbf447346fa62a033",
+        "a500656b6574656e01706f62702d30313233343536373839616202070306045820ff265ddacaf872945c31beb9ab4820014bfe1f9990967ee612d9e9578d843126",
+        "a500656b6574656e01706f62702d3031323334353637383961620207030704582018c49c3d2bbfb66335adf138654aaaf638f695f1e8824850eca26819675e844e"
+      ],
+      "wortel": "86613b73784272b3f39d805545a5c93adc8218efda4480e29075b4b5f3dd8b41",
+      "paden": [
+        {
+          "leaf_index": 0,
+          "tree_size": 7,
+          "pad": [
+            "650b9ba63d24e2c12218735e4d94f5e42175764e0f533a65defd624d963d3a7e",
+            "d530bea1180158ab80a6a556f4d45e831404a5fad401cb578ce2587c88e57759",
+            "5999760a67afa0df2d43bae263b6b52a0c41237e3cb94067632065cfa182563f"
+          ]
+        },
+        {
+          "leaf_index": 1,
+          "tree_size": 7,
+          "pad": [
+            "3417310255c642826ce0b0682c364ffc7ecfc8415f30621ad4db87fbb936cd0b",
+            "d530bea1180158ab80a6a556f4d45e831404a5fad401cb578ce2587c88e57759",
+            "5999760a67afa0df2d43bae263b6b52a0c41237e3cb94067632065cfa182563f"
+          ]
+        },
+        {
+          "leaf_index": 2,
+          "tree_size": 7,
+          "pad": [
+            "a4be074fc7400a07ff4aa17364218d0415ab281ddf21ca1baff9c20983fae14e",
+            "99489903e925cc9c5159b912d0001e96fb505b2d00d0c959af3de5af11808f27",
+            "5999760a67afa0df2d43bae263b6b52a0c41237e3cb94067632065cfa182563f"
+          ]
+        },
+        {
+          "leaf_index": 3,
+          "tree_size": 7,
+          "pad": [
+            "d1bd05d1219e309e2eba28bc06ab2a895b33ccc0ac0693aa58a4879445af6318",
+            "99489903e925cc9c5159b912d0001e96fb505b2d00d0c959af3de5af11808f27",
+            "5999760a67afa0df2d43bae263b6b52a0c41237e3cb94067632065cfa182563f"
+          ]
+        },
+        {
+          "leaf_index": 4,
+          "tree_size": 7,
+          "pad": [
+            "80d7a73fd3affecf1b375ac293a9ac7b7d442e6d91646583e5bb67a6d82ae14d",
+            "c30fddec9aead1674d35d46fec4a718869c8b48d4c56d1ab41cc7e54e19e06c6",
+            "46b52640899955dade05d0552f40cd023c2004ca9889657405ad9341b7845906"
+          ]
+        },
+        {
+          "leaf_index": 5,
+          "tree_size": 7,
+          "pad": [
+            "dba9848af5b61a371d9573817136c9c58244d151e6255235652cde1f43154a2b",
+            "c30fddec9aead1674d35d46fec4a718869c8b48d4c56d1ab41cc7e54e19e06c6",
+            "46b52640899955dade05d0552f40cd023c2004ca9889657405ad9341b7845906"
+          ]
+        },
+        {
+          "leaf_index": 6,
+          "tree_size": 7,
+          "pad": [
+            "20d9731f624d55ed6fbeccf056f00fdee62b7baf926ad8582b325f70c0868b28",
+            "46b52640899955dade05d0552f40cd023c2004ca9889657405ad9341b7845906"
+          ]
+        }
+      ]
+    }
+  ],
+  "stempel": {
+    "wortel": "5a2b413c7561352206296b4978de71e94d3dba9cdcdb5e237ea7223b912e04bc",
+    "bomen": [
+      {
+        "deel": "",
+        "bladen": [
+          "a300646465656c01657468756973025820b217f0c76b983845b6d3731af08a25834341b77d9b1036130b7008b0525368cb",
+          "a300646465656c01781961707061726161743a6f62702d30313233343536373839616202582074094eee28c0e8a25ab0a4b9ae68adfcd90575201022169f64e90fa521777dab",
+          "a40066766f726967650101025820159f74a1a1ae3a3f7321fcbd1fef420c0b7f25f7e49b3e8c5f6b2ccb043de79203815820628b49d96dcde97a430dd4f597705899e09a968f793491e4b704cae33a40dc02",
+          "a700636b6f700101025000112233445566778899aabbccddeeff0302041a6b36f004051b000001a2ce9bd99006826864696769636572746766726565747361"
+        ],
+        "deelwortel": null
+      },
+      {
+        "deel": "apparaat:obp-0123456789ab",
+        "bladen": [
+          "a500656b6574656e01706f62702d3031323334353637383961620207030c045820752acc22cc1f5813de837659b41c7c5696cf92f24cf659cc896c5c03fe7cfee8"
+        ],
+        "deelwortel": "74094eee28c0e8a25ab0a4b9ae68adfcd90575201022169f64e90fa521777dab"
+      },
+      {
+        "deel": "thuis",
+        "bladen": [
+          "a500656b6574656e017265737033323a303030303030303030306262020103185f045820351d7e1200e17636f2515bbfd4817a9c8f47d0256cca8b4d34bb50e1343aeb44",
+          "a500656b6574656e017265737033323a3031323334353637383961620201031860045820b5e17ecb1422a85fd22da8007159e38a952e55b90a744ac2fcaddbe1fbf2044b",
+          "a6006676657273696501657468756973026c626573636872696a76696e670303045820e9e34f1147ad37b21db919813ce374b3fce69ba24b80a84ceb4d3f71f9f36453051a6b36fa90"
+        ],
+        "deelwortel": "b217f0c76b983845b6d3731af08a25834341b77d9b1036130b7008b0525368cb"
+      }
+    ]
+  }
+}

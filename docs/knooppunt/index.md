@@ -14,17 +14,18 @@ Het knooppunt is de server waar meetkastjes hun records en meetblokken naartoe s
 | Blokopslag | Meetblokken staan als bestand op naam van hun SHA-256. Per verwijzing berekent het knooppunt de status `aanwezig`, `onderweg` of `verloren`. | Gebouwd |
 | Installaties en rekenen | Per aansluiting een [installatiebeschrijving](../protocol/installatie.md) en een registratieblok, met versies. Het knooppunt combineert per kwartier de records van alle apparaten en rekent de [correctie](../rekenregels/index.md) uit; definitieve kwartieren worden bewaard. | Gebouwd |
 | Lees-API | `GET /v1/devices` (overzicht en ketenstatus), `GET /v1/devices/{id}/quarters` (records per apparaat, op tijdvenster of met een aankomstcursor), de ruwe CBOR van elk record, apparaatbeschrijvingen en de gecombineerde kwartieren per installatie. JSON in snake_case. | Gebouwd |
+| Tijdstempels | Elk kwartier een hash van de nieuwe records en installatieversies laten tekenen door onafhankelijke tijdstempeldiensten (RFC 3161), met een bewijs per record dat een controleur zelf kan nagaan. Standaard uit; de beheerder kiest. Zie [Tijdstempels beheren](tijdstempels.md). | Gebouwd |
 | Doorsturen | Records letterlijk doorsturen naar bestemmingen zoals een energieleverancier, alleen via push. | Gepland |
 
 !!! info "Gepland"
     **Doorsturen.** Per bestemming komt er een wachtrij met dezelfde ack-semantiek als tussen meetkastje en knooppunt. Het record zelf blijft byte voor byte gelijk; er komt een lijst van enveloppen bij (per hop een knooppunt-id, ontvangsttijd en hash), eventueel ondertekend met Ed25519. Meetblokken gaan alleen mee als de bestemming dat wil en de klant toestemming geeft.
 
-    **Tijdige verbintenis.** Binnen 60 minuten na elk kwartier stuurt het knooppunt de recordhash naar elke bestemming die dat ondersteunt. Zo kan het knooppunt achteraf geen andere records verzinnen zonder dat het opvalt.
+    **Tijdige verbintenis bij de leverancier.** De tijdige verbintenis ontstaat nu al door [tijdstempels](../tijdstempels/verbintenis.md). Bij doorsturen komt er een tweede, gelijkwaardige vorm bij: aflevering bij de bestemming, binnen dezelfde termijn. De stempels en bewijzen gaan dan mee, zodat de leverancier elk record zelf kan nagaan.
 
     Het knooppunt wordt ook dan **nooit** open op internet gezet: het maakt zelf de verbinding naar buiten.
 
 !!! warning "Wat het knooppunt níet bewijst"
-    Het knooppunt draait bij de klant. Ontvangsttijden en de alleen-toevoegende opslag zijn verklaringen van de klant zelf. Bewijs ontstaat pas bij een onafhankelijke ontvanger, zoals een leverancier die de records (of hun hashes) tijdig ontvangt.
+    Het knooppunt draait bij de klant. Ontvangsttijden en de alleen-toevoegende opslag zijn verklaringen van de klant zelf. Met tijdstempels staat onafhankelijk vast dat een record **uiterlijk** op een bepaald tijdstip bestond en daarna niet meer veranderd is. Ze bewijzen niet dat de inhoud klopt, niet dat het record niet eerder gemaakt is en niet dat er geen tweede geschiedenis bestaat. Zie [Wat tijdstempels bewijzen](../tijdstempels/index.md).
 
 ## Overzicht
 
@@ -40,8 +41,9 @@ flowchart LR
             API --> BL
         end
         HA[Home Assistant<br/>integratie obp] -- "HTTPS + SPKI-pin<br/>lezer-token<br/>GET /v1/devices*" --> N
-        B[Beheerder<br/>obp-token, obp-pin] -. CLI .-> N
+        B[Beheerder<br/>obp-token, obp-pin,<br/>obp-stempels] -. CLI .-> N
     end
+    N -- "alleen een hash<br/>(RFC 3161)" --> T[Tijdstempeldiensten]
     N -. "push (gepland)" .-> L[Leverancier /<br/>andere bestemming]
 ```
 
@@ -72,13 +74,14 @@ sequenceDiagram
 | Opslag | SQLite via `Microsoft.Data.Sqlite`, WAL-modus, één bestand `obp.db`; meetblokken als losse bestanden onder `blokken/` |
 | Recordformaat | Canonieke CBOR, gedecodeerd door de gedeelde bibliotheek `Obp.Core` (ook gebruikt voor de testvectoren) |
 | Authenticatie | Bearer-tokens met rollen `device`, `lezer` en `beheer`; alleen de SHA-256 van een token wordt bewaard |
-| Beheer | Dezelfde binary met subopdrachten `token nieuw`, `token lezer`, `pin` en `installatie` |
+| Beheer | Dezelfde binary met subopdrachten `token nieuw`, `token lezer`, `pin`, `installatie` en `stempels` |
+| Tijdstempels | RFC 3161 via `System.Security.Cryptography.Pkcs`, Merkle-boom volgens RFC 9162, vastgepinde ankers zonder systeemvertrouwen |
 | Uitrol | systemd-dienst in een Linux-container of VM, of een Docker-image |
 
 De broncode staat in de map `node/` van de repository [open-batterij-protocol](https://github.com/jspuij/open-batterij-protocol) en bestaat uit twee projecten:
 
-- **`Obp.Core`**: records coderen en decoderen (CBOR), installatiebeschrijvingen, de combinator en de rekenregels, zonder afhankelijkheid van ASP.NET.
-- **`Obp.Node`**: de webserver, opslag, tokens, certificaat en de beheeropdrachten.
+- **`Obp.Core`**: records coderen en decoderen (CBOR), installatiebeschrijvingen, de combinator en de rekenregels, en de Merkle-boom, het bewijsformaat en de referentieverifier van de tijdstempels, zonder afhankelijkheid van ASP.NET.
+- **`Obp.Node`**: de webserver, opslag, tokens, certificaat, de achtergronddienst voor tijdstempels en de beheeropdrachten.
 
 ## Verder lezen
 
@@ -86,5 +89,6 @@ De broncode staat in de map `node/` van de repository [open-batterij-protocol](h
 - [Configuratie en tokens](configuratie.md): opties, beheeropdrachten en rollen.
 - [Lees-API](lees-api.md): volledige HTTP-referentie.
 - [Opslag en schema](opslag.md): tabellen, migraties, back-up en herstel.
+- [Tijdstempels beheren](tijdstempels.md): aanzetten, diensten, beheeropdrachten en wat er naar buiten gaat.
 - [Beveiliging en beheer](beheer.md): netwerk, monitoring, updates en problemen oplossen.
 - [Transport, acks en beveiliging](../protocol/transport.md): het aanleverprotocol in detail.

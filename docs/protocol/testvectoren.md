@@ -14,6 +14,7 @@ De map `testvectors/` in de broncode bevat gedeelde vectoren waartegen de refere
 | `v1/correctie.json` | Rekenregels: klok, stand-intervallen, nacht, PV-bovengrens, termijn, rendement, pot | Knooppunt (Obp.Core) | Andere implementaties |
 | `pin/cert.der`, `pin/pin.txt` | Certificaat en verwachte SPKI-pin | Knooppunt | Knooppunt en firmware (`obp_tlspin`) |
 | `envoy/` | Antwoorden van de lokale Envoy-API en een JWT | Opname en synthetisch | Firmware (`obp_envoy_parse`) |
+| `stempels/` | Bladen, Merkle-bomen en een stempel van de [tijdstempels](../tijdstempels/bewijs.md), plus echte RFC 3161-tokens met hun ketens | Knooppunt (Obp.Core) en opname | Knooppunt, andere implementaties |
 
 Alle meetwaarden, epochs en tijden in de vectoren zijn synthetisch of testwaarden. Hex is altijd in kleine letters. Elke map heeft zo nodig een `README.md` met het precieze formaat.
 
@@ -117,6 +118,24 @@ Het knooppunt berekent de pin met .NET, de firmware met mbedTLS; beide moeten `p
 | `inverters.json` | Synthetisch | `/api/v1/production/inverters`: serienummer, `lastReportDate`, `lastReportWatts` |
 | `jwt.txt` | Zelfgemaakt met een nep-handtekening | Alleen de payload (`exp`, `aud`) wordt gelezen |
 
+## `stempels/`
+
+| Bestand | Inhoud |
+|---|---|
+| `boom.json` | `bladen`: elke bladsoort (kop, `vorige` met en zonder tokens, deelblad, ketenblad, versieblad, versieblad met `device_id`) met diagnostische notatie, hex en `blad_hash`. `bomen`: RFC 9162-bomen van 1, 2, 3 en 7 bladen met wortel en het inclusiepad van elk blad (`leaf_index`, `tree_size`, `pad`). `stempel`: een stempel met een bovenboom en twee deelbomen (een installatie en een ongekoppeld apparaat) en de wortel. |
+| `freetsa.tst`, `digicert.tst`, `globalsign.tst` | Echte tokens zonder certificaten, over de hash in het bijbehorende `.imprint`-bestand (hex). |
+| `*-signer.pem`, `*-ca.pem`, `freetsa-tsa.pem` | Signer- en tussencertificaten van die tokens. |
+| `freetsa-cacert.pem`, `digicert-trusted-root-g4.pem`, `globalsign-root-r6.pem`, `globalsign-timestamping-root-r45.pem` | De ankers, en de kruisgetekende R45-root van GlobalSign. |
+| `digicert-g4-kruis.pem` | De kruisgetekende variant van DigiCert Trusted Root G4: de keten moet ook dan bij het zelfondertekende anker eindigen. |
+| `freetsa-root.crl.pem` | Een CRL van de FreeTSA-root, voor de intrekkingscontrole. |
+
+Een eigen implementatie rekent de bladhashes, wortels en paden van `boom.json` na, en controleert de tokens op een vaste tijd tegen hun anker en pins. Met OpenSSL 3:
+
+```sh
+openssl ts -verify -token_in -in freetsa.tst -digest "$(cat freetsa.imprint)" \
+        -CAfile freetsa-cacert.pem -untrusted freetsa-tsa.pem
+```
+
 ## Vectoren gebruiken in een eigen implementatie
 
 1. **Encoder:** bouw voor elk geval uit `cbor.json` de waarde op (maps in de genoemde invoervolgorde) en vergelijk de uitvoer met `hex`.
@@ -126,6 +145,7 @@ Het knooppunt berekent de pin met .NET, de firmware met mbedTLS; beide moeten `p
 5. **Combinator en rekenregels:** reken `v1/correctie.json` en `v1/installatie-kwartieren.json` na.
 6. **Blokken:** inflate een blok met een raw-inflate, controleer de hash over de gecomprimeerde bytes en decodeer de kolommen volgens [Meetblokken](meetblokken.md#envoy-blok). Het voorbeeldblok op die pagina heeft hex en hash.
 7. **Pin:** bereken de pin over `pin/cert.der` en vergelijk met `pin.txt`.
+8. **Tijdstempels:** reken `stempels/boom.json` na (bladhash, wortel, elk pad) en controleer de tokens in `stempels/` tegen hun anker.
 
 !!! tip "Vectoren bijwerken"
     In de referentie-implementaties controleert een test standaard dat de bestanden overeenkomen met wat de code nu maakt. Met de omgevingsvariabele `OBP_WRITE_VECTORS=1` schrijven de tests van het knooppunt ze opnieuw (`pin/` alleen als het certificaat nog niet bestaat). Een gewijzigde vector betekent een gewijzigd formaat of gewijzigde rekenregels: dat hoort bij een nieuwe versie.

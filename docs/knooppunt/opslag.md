@@ -1,6 +1,6 @@
 # Opslag en schema
 
-Het knooppunt bewaart alles in één datamap: een SQLite-database, een map met meetblokken en het eigen certificaat. Deze pagina beschrijft het schema, de alleen-toevoegende bescherming, migraties, back-up, herstel en hoe je de integriteit controleert.
+Het knooppunt bewaart alles in één datamap: een SQLite-database, een map met meetblokken, het eigen certificaat en eventueel de keuze voor tijdstempels. Deze pagina beschrijft het schema, de alleen-toevoegende bescherming, migraties, back-up, herstel en hoe je de integriteit controleert.
 
 ## De datamap
 
@@ -10,6 +10,7 @@ Het knooppunt bewaart alles in één datamap: een SQLite-database, een map met m
 ├── obp.db-wal                write-ahead log (hoort bij obp.db)
 ├── obp.db-shm                gedeeld geheugen van de WAL
 ├── knooppunt.pfx             TLS-certificaat met privésleutel (0600)
+├── stempels.json             keuze van 'stempels aan|uit' (alleen als er gekozen is)
 └── blokken/
     ├── 3f/
     │   └── 3f9a…e1.bin       meetblok, naam = SHA-256 in hex
@@ -32,12 +33,18 @@ Meetblokken staan in een submap met de eerste twee hex-tekens van hun hash. Een 
 | `beschrijvingen` | Geldige apparaatbeschrijvingen (`d`): hash → bytes en een JSON-weergave. | ja |
 | `onbekend` | Records van een onbekende versie of soort, om na een upgrade te verwerken (de bytes staan in `records`). | ja |
 | `installaties` | Installaties: id en aanmaaktijd. | ja |
-| `installatie_versies` | Versies van de [installatiebeschrijving](../protocol/installatie.md): canonieke CBOR, SHA-256, `geldig_vanaf`, aanmaaktijd en `verbintenis` (gereserveerd). | ja |
+| `installatie_versies` | Versies van de [installatiebeschrijving](../protocol/installatie.md): canonieke CBOR, SHA-256, `geldig_vanaf`, aanmaaktijd en `verbintenis` (gereserveerd; de verbintenis wordt afgeleid uit de stempels). | ja |
 | `registratie` | Versies van het registratieblok, met dezelfde kolommen. | ja |
 | `apparaat_installatie` | Welk apparaat bij welke installatie hoort (een apparaat hoort voorgoed bij één installatie). | ja |
 | `installatie_kwartieren` | Definitieve [gecombineerde kwartieren](lees-api.md#voorlopig-en-definitief): de JSON van de lees-API, de toestand van de combinator erna, en de versies van bibliotheek, combinator en η-tabel. | ja |
+| `stempels` | [Tijdstempels](#tijdstempels): één rij per stempel met volgnummer, kwartier, bouwtijd, wortel en voorganger. | ja |
+| `stempel_bladen` | De bladen van elke stempel, per (deel)boom in volgorde. | ja |
+| `stempel_tokens` | Ontvangen tokens zonder certificaten, met status `geldig` of `afwijkend`. | ja |
+| `stempel_pogingen` | Logboek van elk verzoek aan een tijdstempeldienst, ook mislukte. | ja |
+| `certificaten`, `token_certificaten` | Elk certificaat van een dienst één keer, en welke certificaten bij welk token hoorden. | ja |
+| `intrekking` | Opgehaalde CRL's, voor controle op lange termijn. | ja |
 | `tokens` | Hash, naam, rol en aanmaaktijd van elk token. | nee |
-| `meta` | Sleutel-waardeparen; nu alleen `store_id`. | nee |
+| `meta` | Sleutel-waardeparen; nu alleen `store_id`. | nee (`store_id` kan niet worden gewijzigd, wel verwijderd) |
 
 ### `records`
 
@@ -158,7 +165,7 @@ CREATE TABLE installatie_versies (       -- en idem: registratie
     cbor           BLOB    NOT NULL,      -- canonieke CBOR (zonder geldig_vanaf)
     geldig_vanaf   INTEGER NOT NULL,      -- s, kwartiergrens
     aangemaakt     INTEGER NOT NULL,      -- ms
-    verbintenis    BLOB,                  -- gereserveerd, nu NULL
+    verbintenis    BLOB,                  -- gereserveerd, NULL; de verbintenis volgt uit de stempels
     PRIMARY KEY (installatie_id, versie)
 ) WITHOUT ROWID;
 
@@ -185,6 +192,76 @@ CREATE TABLE installatie_kwartieren (
 
 De sleutel van `installatie_kwartieren` is (installatie, kwartier): per kwartier bestaat precies één definitieve uitkomst, ook na een nieuwe versie van de bibliotheek. Het knooppunt voegt rijen alleen in volgorde toe, met `INSERT OR IGNORE`.
 
+### Tijdstempels
+
+```sql
+CREATE TABLE stempels (
+    volgnummer   INTEGER PRIMARY KEY,        -- 1, 2, …; ook in het kopblad
+    kwartier     INTEGER NOT NULL,           -- q_einde (s)
+    gebouwd_op   INTEGER NOT NULL,           -- ms
+    wortel       BLOB    NOT NULL UNIQUE,
+    vorige       INTEGER UNIQUE,             -- volgnummer van de direct voorafgaande stempel; NULL bij de eerste
+    aantal       INTEGER NOT NULL            -- aantal bladen (alle niveaus)
+);
+
+CREATE TABLE stempel_bladen (
+    volgnummer     INTEGER NOT NULL,
+    deel           TEXT    NOT NULL,         -- '' = bovenboom, anders de deelsleutel
+    idx            INTEGER NOT NULL,         -- positie na sortering binnen de (deel)boom
+    soort          TEXT    NOT NULL,         -- kop, vorige, deel, keten, versie
+    blad           BLOB    NOT NULL,         -- canonieke CBOR
+    device_id      TEXT, epoch INTEGER, seq INTEGER,         -- bij keten
+    installatie_id TEXT, versiesoort TEXT, versie INTEGER,   -- bij versie
+    PRIMARY KEY (volgnummer, deel, idx)
+) WITHOUT ROWID;
+
+CREATE TABLE stempel_tokens (
+    id           INTEGER PRIMARY KEY,
+    volgnummer   INTEGER NOT NULL,
+    dienst       TEXT    NOT NULL,
+    rol          TEXT    NOT NULL,           -- primair, extra of reserve (bij ontvangst)
+    url          TEXT    NOT NULL,
+    token        BLOB    NOT NULL,           -- TimeStampToken zonder certificaten (~1 KB)
+    tokenhash    BLOB    NOT NULL UNIQUE,    -- SHA-256 van de TSTInfo
+    gen_time     INTEGER NOT NULL,           -- ms
+    accuracy_us  INTEGER,                    -- NULL = afwezig (rekenen met 60 s)
+    policy       TEXT    NOT NULL,
+    serienummer  BLOB    NOT NULL,
+    signer       BLOB    NOT NULL,           -- SHA-256 van het signer-certificaat
+    ontvangen    INTEGER NOT NULL,           -- ms
+    status       TEXT    NOT NULL CHECK (status IN ('geldig','afwijkend')),  -- bij ontvangst, nooit herberekend
+    verzonden    INTEGER,                    -- eigen verzendmoment (ms), voor de klokafwijking
+    UNIQUE (volgnummer, dienst, serienummer)
+);
+
+CREATE TABLE stempel_pogingen (
+    id INTEGER PRIMARY KEY, volgnummer INTEGER NOT NULL, dienst TEXT NOT NULL, url TEXT NOT NULL,
+    tijd INTEGER NOT NULL, http INTEGER, uitkomst TEXT NOT NULL, detail TEXT
+);
+
+CREATE TABLE certificaten (
+    hash BLOB PRIMARY KEY, der BLOB NOT NULL, onderwerp TEXT NOT NULL, uitgever TEXT NOT NULL,
+    geldig_van INTEGER NOT NULL, geldig_tot INTEGER NOT NULL, eerst_gezien INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE token_certificaten (
+    token INTEGER NOT NULL, certificaat BLOB NOT NULL, PRIMARY KEY (token, certificaat)
+) WITHOUT ROWID;
+
+CREATE TABLE intrekking (
+    id INTEGER PRIMARY KEY, certificaat BLOB NOT NULL, soort TEXT NOT NULL CHECK (soort IN ('crl','ocsp')),
+    url TEXT NOT NULL, bytes BLOB NOT NULL, this_update INTEGER, next_update INTEGER, opgehaald INTEGER NOT NULL
+);
+```
+
+- Het bouwen van een stempel gebeurt in **één** `BEGIN IMMEDIATE`-transactie: de laatste stempel lezen, de ongedekte toppen en versies bepalen, eerst de bladen en dan de stempelregel schrijven. Pas daarna gaat er een verzoek uit. Er kan dus nooit een tweede stempel met hetzelfde volgnummer of dezelfde voorganger ontstaan.
+- Een trigger weigert nieuwe bladen voor een volgnummer dat al in `stempels` staat: de bladen van een opgeslagen stempel liggen vast.
+- Het token wordt **zonder** certificaten bewaard. Elk certificaat staat één keer in `certificaten`; bij export wordt het antwoord opnieuw opgebouwd.
+- Een opgehaalde CRL wordt niet opnieuw bewaard als ze dezelfde bytes of dezelfde `thisUpdate` heeft als de laatst bewaarde.
+- De status van een stempel (`geslaagd`, `bezig`, `mislukt`, `gedeeltelijk`), welke toppen en versies gedekt zijn en de verbintenistijden worden afgeleid; zie [Afgeleide toestand](#afgeleide-toestand).
+
+Zie [Tijdstempels beheren](tijdstempels.md#opslag) voor de groei: ongeveer 190 MB per jaar.
+
 ### Indexen
 
 | Index | Op | Doel |
@@ -197,6 +274,11 @@ De sleutel van `installatie_kwartieren` is (installatie, kwartier): per kwartier
 | `block_refs_hash` | `block_refs(block_hash, device_id)` | Blokstatus en uploadcontrole |
 | `onbekend_dev` | `onbekend(device_id, epoch, seq)` | Onbekende records per apparaat |
 | `apparaat_installatie_inst` | `apparaat_installatie(installatie_id)` | Apparaten per installatie |
+| `stempels_gebouwd` | `stempels(gebouwd_op)` | Stempelbereik bij dekking en bewijs |
+| `stempel_bladen_keten` | `stempel_bladen(device_id, epoch, seq) WHERE soort = 'keten'` | Dekking van een record |
+| `stempel_bladen_versie` | `stempel_bladen(installatie_id, versiesoort, versie) WHERE soort = 'versie'` | Dekking van een versie |
+| `stempel_pogingen_stempel` | `stempel_pogingen(volgnummer, dienst)` | Herpogingen per dienst |
+| `intrekking_cert` | `intrekking(certificaat, opgehaald)` | Laatste CRL per certificaat |
 
 ## Afgeleide toestand
 
@@ -209,10 +291,13 @@ Geen enkele tabel wordt bijgewerkt. Alles wat verandert, wordt bij het opvragen 
 | Blokstatus | `aanwezig` als de hash in `blocks` staat, anders `verloren` als hij in `block_lost` staat, anders `onderweg` als een record ernaar verwijst. Een blok dat na een verliesmelding toch binnenkomt, is gewoon `aanwezig`. |
 | Kwartier-items in de lees-API | Per verzoek gedecodeerd uit `bytes`. |
 | Beschrijving bekend | Of de `d_hash` van een kwartier in `beschrijvingen` staat. Een `d` die later binnenkomt, maakt eerdere kwartieren dus vanzelf "bekend". |
+| Status van een stempel | `geslaagd` met minstens één token met status `geldig`; `bezig` zolang de stempel loopt (tot het volgende stempelmoment); anders `mislukt`. `gedeeltelijk` als een primaire dienst uit het kopblad geen geldig token gaf. |
+| Gedekte toppen en versies | Join van `stempel_bladen` met de geldige tokens per dienst. Een top of versie blijft blad in volgende stempels tot elke primaire dienst hem gedekt heeft. |
+| Verbintenistijd | Per dienst de kleinste `gen_time` + accuracy over geldige tokens op dekkende stempels, met `ontvangen` erbij voor de [verbintenisregel](../tijdstempels/verbintenis.md#de-regel-op-het-knooppunt). Daaruit volgen ook `verbintenis` en `geldig_vanaf_eff` van een versie. |
 
 ## Alleen toevoegen
 
-Dertien tabellen zijn beschermd met triggers die elke wijziging afbreken:
+Twintig tabellen zijn beschermd met triggers die elke wijziging afbreken:
 
 ```sql
 CREATE TRIGGER records_geen_update BEFORE UPDATE ON records
@@ -220,7 +305,8 @@ BEGIN SELECT RAISE(ABORT, 'records: alleen toevoegen'); END;
 CREATE TRIGGER records_geen_delete BEFORE DELETE ON records
 BEGIN SELECT RAISE(ABORT, 'records: alleen toevoegen'); END;
 -- idem voor arrivals, rejected, blocks, block_refs, block_lost, beschrijvingen, onbekend,
--- installaties, installatie_versies, registratie, apparaat_installatie en installatie_kwartieren
+-- installaties, installatie_versies, registratie, apparaat_installatie, installatie_kwartieren,
+-- stempels, stempel_bladen, stempel_pogingen, stempel_tokens, certificaten, token_certificaten en intrekking
 ```
 
 ```text
@@ -228,10 +314,10 @@ sqlite> DELETE FROM records;
 -- mislukt met de melding: records: alleen toevoegen
 ```
 
-`tokens` en `meta` zijn bewust niet beschermd: tokens moet je kunnen intrekken, en `store_id` moet je kunnen vervangen (zie [Herstel](#herstel)).
+`tokens` en `meta` zijn bewust niet volledig beschermd: tokens moet je kunnen intrekken, en `store_id` moet je bij herstel kunnen vervangen (zie [Herstel](#herstel)). Een trigger weigert wel elke `UPDATE` van `store_id`; alleen verwijderen kan, waarna het knooppunt een nieuwe kiest. Een nieuwe `store_id` staat in het kopblad van de volgende stempel.
 
 !!! warning "Een verklaring, geen bewijs"
-    De triggers voorkomen vergissingen en maken de bedoeling expliciet. Wie toegang heeft tot het bestand, kan een trigger weghalen of de database vervangen. Onafhankelijk bewijs ontstaat pas als records of hun hashes tijdig bij een andere partij liggen. Zie [Overzicht](index.md).
+    De triggers voorkomen vergissingen en maken de bedoeling expliciet. Wie toegang heeft tot het bestand, kan een trigger weghalen of de database vervangen. Onafhankelijk bewijs ontstaat pas als records of hun hashes tijdig buiten het huis vastliggen: met [tijdstempels](../tijdstempels/index.md) of bij een leverancier.
 
 ## `store_id`
 
@@ -247,10 +333,10 @@ Het schema heeft een versienummer in `PRAGMA user_version`. Telkens als het knoo
 
 Dat is idempotent: twee keer starten verandert niets.
 
-Het huidige schema heeft versie 3. Een nieuwe versie voegt alleen tabellen, kolommen of indexen toe; bestaande rijen blijven met dezelfde bytes en hashes staan. Moet een `CHECK` worden verruimd, dan bouwt de migratie de tabel in dezelfde transactie opnieuw op: alle rijen naar een nieuwe tabel, de oude weg (een `DROP TABLE` start geen `DELETE`-triggers), de nieuwe hernoemd, indexen en triggers opnieuw aangemaakt.
+Het huidige schema heeft versie 4 (tijdstempels). Een nieuwe versie voegt alleen tabellen, kolommen of indexen toe; bestaande rijen blijven met dezelfde bytes en hashes staan. Moet een `CHECK` worden verruimd, dan bouwt de migratie de tabel in dezelfde transactie opnieuw op: alle rijen naar een nieuwe tabel, de oude weg (een `DROP TABLE` start geen `DELETE`-triggers), de nieuwe hernoemd, indexen en triggers opnieuw aangemaakt.
 
 !!! note "Geen weg terug"
-    Een oudere versie van het knooppunt weigert een nieuwere database niet, maar kent de nieuwe kolommen of tabellen niet. Maak vóór elke update een back-up, zodat je zo nodig de oude versie met de oude database kunt terugzetten.
+    Het knooppunt opent geen database met een hogere `user_version` dan het kent, en meldt dat. Versies van vóór schemaversie 4 doen die controle nog niet, maar kennen de nieuwe tabellen niet; gebruik ze niet op een nieuwere database. Maak vóór elke update een back-up, zodat je zo nodig de oude versie met de oude database kunt terugzetten.
 
 ## Back-up
 
@@ -314,6 +400,9 @@ systemctl start obp-node      # kiest bij het eerste verzoek een nieuwe store_id
 ```
 
 Elke lezer ziet dan een andere `store_id` en importeert alles opnieuw. Zie [Entiteiten en statistieken](../home-assistant/entiteiten.md) voor wat dat met de statistieken doet.
+
+!!! warning "Met tijdstempels: altijd een nieuwe `store_id`"
+    Een oudere back-up bevat ook een oudere stempelketen. Het knooppunt stempelt daarna verder vanaf het laatste volgnummer in de back-up, en geeft dus volgnummers uit die al eens met een andere wortel gestempeld zijn. Met dezelfde `store_id` ziet een controleur dan twee stempels met hetzelfde volgnummer en een andere wortel, en keurt hij de bewijzen af. Geef een teruggezette oudere back-up daarom altijd een nieuwe `store_id` zoals hierboven. De [referentieverifier](../tijdstempels/bewijs.md#referentieverifier) meldt de wissel van `store_id` dan als herstel. Dat is ook precies wat een terugzet is: een tweede geschiedenis vanaf het back-upmoment. De records en stempels van na de back-up zijn op het knooppunt weg, maar de tokens die al uitgegeven zijn, bestaan nog bij wie ze heeft.
 
 !!! tip "Eigen lezers"
     Een lezer die met de `rx_id`-cursor werkt, controleert het best op dezelfde manier: bewaar bij de cursor welk record (epoch, seq) daar stond, en vraag elke ronde `after_rx=cursor-1&limit=1` op. Een ander record of geen record betekent dat de database is teruggezet.

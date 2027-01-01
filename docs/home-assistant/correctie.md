@@ -60,7 +60,7 @@ Het formulier heeft drie soorten stappen: de netmeter, daarna één stap per acc
 | Aantal accu's | 1 tot en met 8 |
 | Aantal PV-velden | 0 tot en met 8 |
 | Verliesfactor maandmethode | alleen voor de vergelijking met de [maandmethode](../rekenregels/maandmethode.md) (standaard 1,10) |
-| Energiebelasting per kWh | tarief incl. btw voor de bedragen (standaard € 0,1065, het tarief voor 2027) |
+| Energiebelasting per kWh | tarief incl. btw voor de bedragen (standaard € 0,1065: het tarief voor 2027 in de eerste schijf, € 0,0880 excl. btw). Pas het aan als de factuur van je leverancier een ander tarief noemt. |
 
 ### Accu
 

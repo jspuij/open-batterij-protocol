@@ -15,10 +15,35 @@ namespace Obp.Core.Installaties;
 /// wordt uitgerekend; wat later binnenkomt, wordt bewaard maar telt niet meer (§7.3).
 /// </para>
 /// </summary>
-public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTabel? eta = null, Action<string>? waarschuwing = null)
+public sealed class Combinator(InstallatieGegevens inst, IRecordBron recordBron, EtaTabel? eta = null, Action<string>? waarschuwing = null,
+    IVerbintenisBron? verbintenis = null)
 {
     /// <summary>Versie van de combinator; elke uitkomst noemt haar naast de bibliotheek en de η-tabel.</summary>
     public const string Versie = "1.0.0";
+
+    /// <summary>
+    /// Versie voor kwartieren onder de verbintenisregel (ontwerp tijdstempels §6.3). Kwartieren waarvoor de regel niet geldt,
+    /// houden <see cref="Versie"/> en precies de uitkomst van vroeger.
+    /// </summary>
+    public const string VersieMetVerbintenis = "1.1.0";
+
+    /// <summary>De recordbron; tijdens een kwartier onder de verbintenisregel een gefilterde (<see cref="VerbondenBron"/>).</summary>
+    private IRecordBron bron = recordBron;
+
+    /// <summary>De ongefilterde recordbron.</summary>
+    private readonly IRecordBron _basis = recordBron;
+
+    private readonly VerbintenisRegel? _regel = verbintenis is null ? null : new VerbintenisRegel(verbintenis);
+
+    /// <summary>Geldt de verbintenisregel voor kwartier <paramref name="ps"/> met cutoff <paramref name="cutoffMs"/> (§6.3)?</summary>
+    public bool RegelGeldt(long ps, long cutoffMs) => _regel?.Geldt(ps, cutoffMs) == true;
+
+    /// <summary>Geldende beschrijving: onder de regel volgens §7.1, anders de hoogste <c>geldig_vanaf ≤ ps</c>.</summary>
+    private DocumentVersie<InstallatieBeschrijving>? BeschrijvingOp(long ps, long cutoffMs) =>
+        RegelGeldt(ps, cutoffMs) ? _regel!.Op(inst.Id, Stempels.VersieBlad.Beschrijving, inst.Beschrijvingen, ps, cutoffMs) : inst.BeschrijvingOp(ps);
+
+    private DocumentVersie<RegistratieBlok>? RegistratieOp(long ps, long cutoffMs) =>
+        RegelGeldt(ps, cutoffMs) ? _regel!.Op(inst.Id, Stempels.VersieBlad.Registratie, inst.Registraties, ps, cutoffMs) : inst.RegistratieOp(ps);
 
     /// <summary>Hoe ver de combinator naar klokmetingen van een apparaat zoekt (ook latere metingen tellen, §5).</summary>
     public const long KlokZoekS = 24 * 3600;
@@ -76,7 +101,7 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
 
     private long TermijnBij(long ps, long cutoff)
     {
-        var dv = inst.BeschrijvingOp(ps);
+        var dv = BeschrijvingOp(ps, cutoff);
         var nacht = Nacht.IsNacht(ps * 1000);
         var kanalen = new List<(long, long)>();
         if (dv is not null)
@@ -114,6 +139,18 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
         return null;
     }
 
+    /// <summary>
+    /// Heeft kwartier <paramref name="ps"/> een geldende beschrijving (review B5)? Onder de verbintenisregel geldt een versie pas
+    /// als ze vóór het kwartier verbonden was (§7.1); een installatie die na <c>S₁</c> is aangemaakt, begint daarom pas bij het
+    /// eerste kwartier met een verbonden beschrijving, zoals een installatie zonder beschrijving vóór haar eerste
+    /// <c>geldig_vanaf</c> nog niet begonnen is. Of dat zo is, hangt alleen af van wat vóór het begin van het kwartier binnen was.
+    /// </summary>
+    public bool Begonnen(long ps, CombinatorToestand voor, long nuMs)
+    {
+        var cutoff = Math.Min(nuMs, EffectieveTermijnMs(ps, voor, nuMs));
+        return BeschrijvingOp(ps, cutoff) is not null;
+    }
+
     // ================================================================================================ kwartier
 
     /// <summary>
@@ -141,14 +178,31 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
 
     private (KwartierUit Uit, CombinatorToestand Na) Bereken(long ps, CombinatorToestand voor, long nuMs, long termijn)
     {
-        var dv = inst.BeschrijvingOp(ps) ?? throw new InvalidOperationException($"geen beschrijving op {ps}");
-        var rv = inst.RegistratieOp(ps);
+        var cutoff = Math.Min(nuMs, termijn);
+        var regel = RegelGeldt(ps, cutoff);
+        if (!regel) return BerekenMet(ps, voor, nuMs, termijn, cutoff, false);
+        bron = new VerbondenBron(_basis, _regel!, ps, cutoff);
+        try
+        {
+            return BerekenMet(ps, voor, nuMs, termijn, cutoff, true);
+        }
+        finally
+        {
+            bron = _basis;
+        }
+    }
+
+    private (KwartierUit Uit, CombinatorToestand Na) BerekenMet(long ps, CombinatorToestand voor, long nuMs, long termijn, long cutoff, bool regel)
+    {
+        var dv = BeschrijvingOp(ps, cutoff) ?? throw new InvalidOperationException($"geen beschrijving op {ps}");
+        var rv = RegistratieOp(ps, cutoff);
         var k = new Context
         {
             Ps = ps,
             Q0 = ps * 1000,
             Q1 = (ps + Kw) * 1000,
-            Cutoff = Math.Min(nuMs, termijn),
+            Cutoff = cutoff,
+            Regel = regel,
             Definitief = nuMs >= termijn + MargeMs,
             TermijnS = termijn / 1000,
             Nacht = Nacht.IsNacht(ps * 1000),
@@ -198,10 +252,11 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
             RegistratieVersie = rv?.Nummer,
             RegistratieHash = rv is null ? null : Convert.ToHexStringLower(rv.Hash),
             Bibliotheek = Getallen.Versie,
-            Combinator = Versie,
+            Combinator = regel ? VersieMetVerbintenis : Versie,
             EtaTabel = _eta.Versie,
             Nacht = k.Nacht,
             Wissel = wissel,
+            Verbintenisregel = regel ? true : null,
             Rollen = k.Rollen,
             Klok = k.Klok,
             WachtOp = k.Definitief ? [] : k.WachtOp.Distinct().Order(StringComparer.Ordinal).ToList(),
@@ -231,8 +286,10 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
     /// </summary>
     private (KwartierUit Uit, CombinatorToestand Na) Intern(long ps, CombinatorToestand voor, long nuMs, long termijn, Exception e)
     {
-        var dv = inst.BeschrijvingOp(ps);
-        var rv = inst.RegistratieOp(ps);
+        var cutoff = Math.Min(nuMs, termijn);
+        var regel = RegelGeldt(ps, cutoff);
+        var dv = BeschrijvingOp(ps, cutoff);
+        var rv = RegistratieOp(ps, cutoff);
         var impliciet = dv?.Inhoud.Impliciet ?? false;
         ResultaatUit? resultaat = null;
         PotToestand? pot = null;
@@ -280,9 +337,10 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
             RegistratieVersie = rv?.Nummer,
             RegistratieHash = rv is null ? null : Convert.ToHexStringLower(rv.Hash),
             Bibliotheek = Getallen.Versie,
-            Combinator = Versie,
+            Combinator = regel ? VersieMetVerbintenis : Versie,
             EtaTabel = _eta.Versie,
             Nacht = Nacht.IsNacht(ps * 1000),
+            Verbintenisregel = regel ? true : null,
             Resultaat = resultaat,
         };
         var naT = voor with
@@ -329,6 +387,7 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
         public long Q0;
         public long Q1;
         public long Cutoff;
+        public bool Regel;
         public bool Definitief;
         public long TermijnS;
         public bool Nacht;
@@ -345,7 +404,7 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
         // Redenen met voorrang (laag nummer wint).
         private readonly SortedDictionary<int, string> _redenen = [];
 
-        private static readonly string[] Volgorde = ["conflict", "schema", "config", "wissel", "gat", "ontbreekt", "klok"];
+        private static readonly string[] Volgorde = ["conflict", "schema", "config", "wissel", "gat", "ontbreekt", "onverbonden", "klok"];
 
         public void Reden(string reden, string? detail = null)
         {
@@ -412,6 +471,22 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
         return false;
     }
 
+    /// <summary>
+    /// Reden voor een ontbrekend record: <c>gat</c> als het apparaat verklaarde dat q niet komt; <c>onverbonden</c> als het
+    /// record wel binnen is maar onder de verbintenisregel niet tijdig verbonden (§6.3); anders <c>ontbreekt</c>.
+    /// </summary>
+    private string Ontbreekt(Context k, string dev)
+    {
+        if (Gedekt(dev, k.Ps, k.Cutoff)) return "gat";
+        if (k.Regel && _basis.Kwartieren(dev, k.Ps, k.Ps).Any(r => r.OntvangenMs <= k.Cutoff && !r.Ongeldig)) return "onverbonden";
+        return "ontbreekt";
+    }
+
+    /// <summary>Herkomst van een rol, onder de regel met de verbintenis per dienst (§6.3).</summary>
+    private Herkomst? HerkomstVan(Context k, BronRecord? rec) => rec is null
+        ? null
+        : new Herkomst(rec.DeviceId, rec.Epoch, rec.Seq) { Verbonden = k.Regel ? _regel!.Verbonden(rec.DeviceId, rec.Epoch, rec.Seq, k.Ps, k.Cutoff) : null };
+
     // ================================================================================================ klok
 
     /// <summary>Klokmetingen van één soort uit de records van een apparaat in één epoch rond ps (§5).</summary>
@@ -450,13 +525,14 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
         return ApparaatKlok(k, dev, rec, bMs);
     }
 
-    private readonly Dictionary<(string, long, long), KlokSchatting> _klokCache = [];
+    /// <summary>Cache per (apparaat, grens, cutoff, kwartier onder de regel of −1): onder de regel ziet elk kwartier zijn eigen records.</summary>
+    private readonly Dictionary<(string, long, long, long), KlokSchatting> _klokCache = [];
 
     private KlokSchatting ApparaatKlok(Context k, string dev, BronRecord? rec, long bMs)
     {
         if (k.Dv.Inhoud.Apparaten.Count <= 1 || dev == k.Dv.Inhoud.P1Apparaat) return KlokSchatting.Nul;
         if (rec is null) return KlokSchatting.Onbekend;
-        var sleutel = (dev, bMs, k.Cutoff);
+        var sleutel = (dev, bMs, k.Cutoff, k.Regel ? k.Ps : -1);
         if (_klokCache.TryGetValue(sleutel, out var s)) return s;
         var x = Schat(dev, rec.Epoch, "apparaat", bMs, k.Ps, k.Cutoff);
         s = Klokmodel.TegenoverMeter(x, MeterKlok(k, bMs));
@@ -467,7 +543,7 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
     private KlokSchatting MeterKlok(Context k, long bMs)
     {
         var p1 = k.Dv.Inhoud.P1Apparaat;
-        var sleutel = (p1 + "#meter", bMs, k.Cutoff);
+        var sleutel = (p1 + "#meter", bMs, k.Cutoff, k.Regel ? k.Ps : -1);
         if (_klokCache.TryGetValue(sleutel, out var s)) return s;
         // Epoch van het P1-record van dit kwartier, of anders van het dichtstbijzijnde P1-record (uitval: interpoleren).
         var buren = bron.Kwartieren(p1, k.Ps - KlokZoekS, k.Ps + KlokZoekS).Where(r => r.OntvangenMs <= k.Cutoff).ToList();
@@ -556,11 +632,19 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
             if (r is null)
             {
                 if (!kritiek) continue;
-                if (Gedekt(dev, k.Ps, k.Cutoff)) k.Reden("gat", $"{dev} meldt een gat");
-                else
+                switch (Ontbreekt(k, dev))
                 {
-                    k.Reden("ontbreekt", $"{dev} heeft (nog) niet geleverd");
-                    k.WachtOp.Add(dev);
+                    case "gat":
+                        k.Reden("gat", $"{dev} meldt een gat");
+                        break;
+                    case "onverbonden":
+                        k.Reden("onverbonden", $"{dev}: record is binnen maar niet tijdig verbonden");
+                        k.WachtOp.Add(dev);
+                        break;
+                    default:
+                        k.Reden("ontbreekt", $"{dev} heeft (nog) niet geleverd");
+                        k.WachtOp.Add(dev);
+                        break;
                 }
 
                 continue;
@@ -737,12 +821,12 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
         string status;
         string? reden = null;
         StandUit? begin = null, eind = null;
-        Herkomst? herkomst = rec is null ? null : new Herkomst(dev, rec.Epoch, rec.Seq);
+        var herkomst = HerkomstVan(k, rec);
         ChannelQuarter? chq = null;
         DeviceDescription? d = null;
 
         if (conflict) status = "conflict";
-        else if (rec is null) status = Gedekt(dev, k.Ps, k.Cutoff) ? "gat" : "ontbreekt";
+        else if (rec is null) status = Ontbreekt(k, dev);
         else if (rec.Ongeldig) status = "schema";
         else if (rec.V1?.Quarter is not { } q) status = "config";
         else
@@ -788,7 +872,7 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
             // Conflict, schema, gat en een ontbrekend record zijn al per apparaat gemeld.
             if (status == "config") k.Reden("config", $"{rol.Naam}: {reden ?? "geen v1-record"}");
             else if (status == "ontbreekt" && rec is not null) k.Reden("ontbreekt", $"{rol.Naam}: kanaal ontbreekt in het record");
-            else if (status is not ("ok" or "conflict" or "schema" or "gat" or "ontbreekt")) k.Reden(status, $"{rol.Naam}: status {status}");
+            else if (status is not ("ok" or "conflict" or "schema" or "gat" or "ontbreekt" or "onverbonden")) k.Reden(status, $"{rol.Naam}: status {status}");
         }
 
         // Stand-intervallen en waarden.
@@ -1067,8 +1151,18 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
     {
         var epochs = new Dictionary<string, uint>(k.Voor.Epochs);
         var reg = k.Rv?.Inhoud;
-        var v0Apparaten = inst.ApparatenOp(k.Q1).Where(RecordCodec.IsValidDeviceId).ToList();
-        string? dev = v0Apparaten.Count == 1 ? v0Apparaten[0] : null;
+        // Onder de verbintenisregel het device_id van de versie zelf (§7.4); anders de koppelingen op het einde van q.
+        string? dev;
+        if (k.Regel)
+        {
+            dev = inst.ImplicietApparaat(k.Dv.AangemaaktMs);
+        }
+        else
+        {
+            var v0Apparaten = inst.ApparatenOp(k.Q1).Where(RecordCodec.IsValidDeviceId).ToList();
+            dev = v0Apparaten.Count == 1 ? v0Apparaten[0] : null;
+        }
+
         if (dev is null)
         {
             k.Reden("config", "de impliciete v0-beschrijving vraagt precies één gekoppeld v0-apparaat");
@@ -1096,11 +1190,19 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
             rec = r;
             if (rec is null && !conflict)
             {
-                if (Gedekt(dev, k.Ps, k.Cutoff)) k.Reden("gat", $"{dev} meldt een gat");
-                else
+                switch (Ontbreekt(k, dev))
                 {
-                    k.Reden("ontbreekt", $"{dev} heeft (nog) niet geleverd");
-                    k.WachtOp.Add(dev);
+                    case "gat":
+                        k.Reden("gat", $"{dev} meldt een gat");
+                        break;
+                    case "onverbonden":
+                        k.Reden("onverbonden", $"{dev}: record is binnen maar niet tijdig verbonden");
+                        k.WachtOp.Add(dev);
+                        break;
+                    default:
+                        k.Reden("ontbreekt", $"{dev} heeft (nog) niet geleverd");
+                        k.WachtOp.Add(dev);
+                        break;
                 }
             }
             else if (rec is not null && rec.V0 is null)
@@ -1139,7 +1241,7 @@ public sealed class Combinator(InstallatieGegevens inst, IRecordBron bron, EtaTa
                 KanaalNaam = naam,
                 Kritiek = kr,
                 Status = status,
-                Herkomst = rec is null ? null : new Herkomst(rec.DeviceId, rec.Epoch, rec.Seq),
+                Herkomst = HerkomstVan(k, rec),
                 Begin = pc is null ? null : new StandUit(pc.EndWh, pc.EndWh),
                 Eind = c is null ? null : new StandUit(c.EndWh, c.EndWh),
                 SocMin = socMinUit,

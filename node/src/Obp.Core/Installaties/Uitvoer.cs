@@ -52,7 +52,15 @@ public sealed record CombinatorToestand
 public sealed record StandUit(decimal Lo, decimal Hi);
 
 /// <summary>Waar de waarde van een rol vandaan komt.</summary>
-public sealed record Herkomst(string Apparaat, uint Epoch, ulong Seq);
+public sealed record Herkomst(string Apparaat, uint Epoch, ulong Seq)
+{
+    /// <summary>
+    /// Onder de verbintenisregel (ontwerp tijdstempels §6.3): per vertrouwde dienst de stempel en de verbintenistijd van
+    /// het record. Afwezig zolang de regel niet geldt.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, VerbondenUit>? Verbonden { get; init; }
+}
 
 /// <summary>Eén rol in een gecombineerd kwartier.</summary>
 public sealed record RolUit
@@ -147,6 +155,13 @@ public sealed record KwartierUit
 
     /// <summary>Eerste kwartier onder een nieuwe beschrijvings- of registratieversie.</summary>
     public bool Wissel { get; init; }
+
+    /// <summary>
+    /// <c>true</c> als de verbintenisregel (ontwerp tijdstempels §6.3) voor dit kwartier gold. Afwezig (niet <c>false</c>)
+    /// als hij niet gold, zodat kwartieren van vóór de eerste geslaagde stempel byte voor byte gelijk blijven.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Verbintenisregel { get; init; }
 
     public IReadOnlyList<RolUit> Rollen { get; init; } = [];
     public IReadOnlyDictionary<string, KlokUit> Klok { get; init; } = new Dictionary<string, KlokUit>();

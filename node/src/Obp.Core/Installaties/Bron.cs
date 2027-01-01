@@ -32,6 +32,17 @@ public sealed record InstallatieGegevens(
 
     public DocumentVersie<RegistratieBlok>? RegistratieOp(long ps) => Op(Registraties, ps);
 
+    /// <summary>
+    /// Het device_id voor de plaatshouder van de impliciete beschrijving (ontwerp tijdstempels §7.4): het enige v0-apparaat
+    /// (<c>obp-…</c>) met een koppeling van vóór of op <paramref name="versieAangemaaktMs"/>; null bij geen of meer dan één.
+    /// Koppelingen veranderen nooit, dus het antwoord ook niet.
+    /// </summary>
+    public string? ImplicietApparaat(long versieAangemaaktMs)
+    {
+        var v0 = ApparatenOp(versieAangemaaktMs).Where(RecordCodec.IsValidDeviceId).ToList();
+        return v0.Count == 1 ? v0[0] : null;
+    }
+
     /// <summary>Eerste kwartier met een beschrijving, of null.</summary>
     public long? Begin => Beschrijvingen.Count == 0 ? null : Beschrijvingen.Min(v => v.GeldigVanafS);
 }

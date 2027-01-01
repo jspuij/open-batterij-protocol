@@ -438,7 +438,7 @@ public sealed class ReadApiTests : IDisposable
                 while (rd.Read()) yield return Convert.ToString(rd.GetValue(0))!;
             }
 
-            Assert.Equal("3", Q1("PRAGMA user_version")); // schemaversie 3 (fase K2) voegt alleen tabellen toe
+            Assert.Equal("4", Q1("PRAGMA user_version")); // schemaversies 3 (fase K2) en 4 (tijdstempels) voegen alleen tabellen toe
             // Schemaversie 2 bouwt records opnieuw op: rijen en bytes blijven, nieuwe kolommen hebben hun standaardwaarde.
             Assert.Equal("1:0:,2:0:", Q1("SELECT seq || ':' || versie || ':' || coalesce(status, '') FROM records ORDER BY seq"));
             Assert.Equal("aa,bb", Q1("SELECT lower(hex(hash)) FROM records ORDER BY seq"));

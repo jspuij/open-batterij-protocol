@@ -733,7 +733,7 @@ public sealed partial class InstallatieTests : IDisposable
                 using var q = c.CreateCommand();
                 q.CommandText = "SELECT (SELECT user_version FROM pragma_user_version) || ':' || (SELECT COUNT(*) FROM sqlite_master WHERE name IN " +
                                 "('installaties','installatie_versies','registratie','apparaat_installatie','installatie_kwartieren'))";
-                Assert.Equal("3:5", q.ExecuteScalar());
+                Assert.Equal("4:5", q.ExecuteScalar()); // migreert door tot schema 4 (tijdstempels, alleen nieuwe tabellen)
             }
 
             // v0-aanlevering werkt ongewijzigd na de migratie.

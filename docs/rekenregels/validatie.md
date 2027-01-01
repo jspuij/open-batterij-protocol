@@ -33,6 +33,7 @@ De validatie is een **harde poort per kwartier**. Een ongeldig kwartier levert g
 | `wissel` | Eerste kwartier onder een nieuwe beschrijving of registratie met een kritieke wijziging. |
 | `gat` | Een gat-record dekt het kwartier, of de seq's ervan. |
 | `ontbreekt` | Een kritiek apparaat leverde niets voor dit kwartier, of een grens ontbreekt. |
+| `onverbonden` | Onder de [verbintenisregel](../tijdstempels/verbintenis.md): het record van een kritiek apparaat is binnen, maar was niet tijdig verbonden (niet door elke vertrouwde tijdstempeldienst gestempeld binnen `q_einde` + 105 min, en lokaal vóór de definitieve termijn). Het telt dan als ontbrekend. |
 | `klok` | De klokonzekerheid van een apparaat met een kritieke rol is groter dan `klok_max`. |
 | status van een kanaal | Een kanaal met een kritieke rol is niet `ok` (bijvoorbeeld `deels`, `auth`, `timeout`); de status zelf is de reden. |
 | `reset`, `monsters`, `teller-terug` | De stand-intervallen zijn niet te bepalen; zie [Klok en stand-intervallen](standen.md). |

@@ -18,12 +18,14 @@ Een installatie heeft een lijst versies van beide documenten. Elke versie heeft:
 |---|---|
 | `versie` | Volgnummer per installatie en per soort, vanaf 1. |
 | `hash` | SHA-256 over de CBOR-bytes (hex in JSON). |
-| `geldig_vanaf` | Unix-seconden, **op een kwartiergrens**, en minstens **aanmaken + 1 kwartier** (naar boven afgerond op een kwartiergrens). Niets werkt met terugwerkende kracht. |
+| `geldig_vanaf` | Unix-seconden, **op een kwartiergrens**, en minstens **aanmaken + 1 kwartier** (naar boven afgerond op een kwartiergrens). Met [tijdstempels](../tijdstempels/verbintenis.md#installatiebeschrijvingen-en-registraties) aan (of als er ooit een stempel gebouwd is) minstens de eerstvolgende kwartiergrens + 30 minuten. Niets werkt met terugwerkende kracht. |
 | `aangemaakt` | Unix-ms van het knooppunt. |
 
 `geldig_vanaf` staat **niet** in de CBOR maar is een eigenschap van de versie. Zo heeft dezelfde inhoud altijd dezelfde hash.
 
 Voor kwartier `q` geldt de versie met de grootste `geldig_vanaf ≤ q`; bij gelijke `geldig_vanaf` de hoogste `versie`. Versies worden nooit gewijzigd of verwijderd (de tabellen weigeren `UPDATE` en `DELETE`).
+
+Onder de [verbintenisregel](../tijdstempels/verbintenis.md#installatiebeschrijvingen-en-registraties) tellen alleen versies die **vóór het begin van `q` verbonden** zijn: door elke primaire tijdstempeldienst gestempeld, met het token binnen vóór het begin van `q`. Een versie die later verbonden raakt dan haar `geldig_vanaf`, gaat in op het eerste kwartier na de verbintenis; tot dan geldt de vorige versie. Het stempelblad van een versie bevat ook `geldig_vanaf`, zodat het moment van ingaan mee vastligt.
 
 ## Installatiebeschrijving
 
@@ -92,7 +94,7 @@ De CLI en de schrijf-API lezen de beschrijving als JSON en slaan de canonieke CB
 }
 ```
 
-`geldig_vanaf` is optioneel; zonder geldt het vroegst mogelijke moment (aanmaken + 1 kwartier, op een kwartiergrens).
+`geldig_vanaf` is optioneel; zonder geldt het vroegst mogelijke moment (aanmaken + 1 kwartier, op een kwartiergrens; met tijdstempels de eerstvolgende kwartiergrens + 30 minuten).
 
 ## Registratieblok
 

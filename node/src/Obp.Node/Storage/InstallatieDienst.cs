@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Obp.Core.Installaties;
 using Obp.Core.Records;
+using Obp.Core.Stempels;
 using Microsoft.Extensions.Logging;
 
 namespace Obp.Node.Storage;
@@ -12,7 +14,33 @@ public sealed record KwartierenAntwoord(string Installatie, long Van, long Tot, 
 public sealed record InstallatieOverzicht(
     string Id, long Aangemaakt, IReadOnlyList<string> Apparaten, int? BeschrijvingVersie, int? RegistratieVersie, long? Begin);
 
-public sealed record VersieDto(int Versie, string Hash, long GeldigVanaf, long Aangemaakt, bool ImplicietV0, object Inhoud, string Cbor, string? Verbintenis);
+/// <summary>
+/// Een versie in de lees-API. <c>verbintenis</c> is per dienst de vroegste stempel en verbintenistijd, of null (ontwerp
+/// tijdstempels §7.2); <c>geldig_vanaf_eff</c> staat er alleen als de verbintenisregel ooit begon (anders geldt
+/// <c>geldig_vanaf</c>), en is dan null zolang de versie niet verbonden is.
+/// </summary>
+public sealed record VersieDto(int Versie, string Hash, long GeldigVanaf, long Aangemaakt, bool ImplicietV0, object Inhoud, string Cbor,
+    IReadOnlyDictionary<string, VerbondenUit>? Verbintenis)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Effectief? GeldigVanafEff { get; init; }
+}
+
+/// <summary><c>geldig_vanaf_eff</c>: een getal of een expliciete null (het veld zelf ontbreekt zonder verbintenisregel).</summary>
+[JsonConverter(typeof(EffectiefConverter))]
+public readonly record struct Effectief(long? Waarde);
+
+public sealed class EffectiefConverter : JsonConverter<Effectief>
+{
+    public override Effectief Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        new(reader.TokenType == JsonTokenType.Null ? null : reader.GetInt64());
+
+    public override void Write(Utf8JsonWriter writer, Effectief value, JsonSerializerOptions options)
+    {
+        if (value.Waarde is { } w) writer.WriteNumberValue(w);
+        else writer.WriteNullValue();
+    }
+}
 
 public sealed record KoppelingDto(string DeviceId, long Aangemaakt);
 
@@ -55,12 +83,24 @@ public sealed class InstallatieDienst(RecordStore store, ILogger? log = null)
     {
         var g = store.Installatie(id);
         if (g is null) return null;
+        var bron = store.VerbintenisBron();
+        var regel = bron is null ? null : new VerbintenisRegel(bron);
+        var nu = store.UtcNow.ToUnixTimeMilliseconds();
+        Effectief? Eff(string soort, int nr, long vanaf) => regel is null ? null : new Effectief(regel.GeldigVanafEff(id, soort, nr, vanaf, nu));
         return new InstallatieDetail(id, store.InstallatieAangemaakt(id) ?? 0,
             store.Koppelingen(id).Select(k => new KoppelingDto(k.DeviceId, k.Aangemaakt)).ToList(),
             g.Beschrijvingen.Select(v => new VersieDto(v.Nummer, Convert.ToHexStringLower(v.Hash), v.GeldigVanafS, v.AangemaaktMs, v.Inhoud.Impliciet,
-                BeschrijvingCodec.ToJson(v.Inhoud), Convert.ToBase64String(store.VersieBytes(false, id, v.Nummer)!), null)).ToList(),
+                BeschrijvingCodec.ToJson(v.Inhoud), Convert.ToBase64String(store.VersieBytes(false, id, v.Nummer)!),
+                regel?.VersieVerbintenis(id, VersieBlad.Beschrijving, v.Nummer))
+            {
+                GeldigVanafEff = Eff(VersieBlad.Beschrijving, v.Nummer, v.GeldigVanafS),
+            }).ToList(),
             g.Registraties.Select(v => new VersieDto(v.Nummer, Convert.ToHexStringLower(v.Hash), v.GeldigVanafS, v.AangemaaktMs, false,
-                RegistratieCodec.ToJson(v.Inhoud), Convert.ToBase64String(store.VersieBytes(true, id, v.Nummer)!), null)).ToList(),
+                RegistratieCodec.ToJson(v.Inhoud), Convert.ToBase64String(store.VersieBytes(true, id, v.Nummer)!),
+                regel?.VersieVerbintenis(id, VersieBlad.Registratie, v.Nummer))
+            {
+                GeldigVanafEff = Eff(VersieBlad.Registratie, v.Nummer, v.GeldigVanafS),
+            }).ToList(),
             Convert.ToHexStringLower(ImplicieteV0.Hash));
     }
 
@@ -104,15 +144,26 @@ public sealed class InstallatieDienst(RecordStore store, ILogger? log = null)
         lock (Sloten.GetOrAdd(id, _ => new object()))
         {
             var nu = store.UtcNow.ToUnixTimeMilliseconds();
-            var comb = new Combinator(inst, store.Bron(), waarschuwing: w => log?.LogWarning("{Waarschuwing}", w));
+            var comb = new Combinator(inst, store.Bron(), waarschuwing: w => log?.LogWarning("{Waarschuwing}", w), verbintenis: store.VerbintenisBron());
             var laatste = store.LaatsteDefinitief(id);
             var toestand = laatste is null ? CombinatorToestand.Begin : CombinatorToestand.UitJson(laatste.Toestand);
             var volgende = laatste is null ? begin : laatste.PeriodStart + 900;
+
+            // Review B5: zolang er nog geen kwartier is, begint de installatie pas bij het eerste kwartier met een geldende
+            // beschrijving (onder de verbintenisregel: een verbonden versie). Kwartieren daarvoor bestaan niet, net als vóór
+            // de eerste geldig_vanaf.
+            var begonnen = laatste is not null;
 
             // 1. Finaliseren: in volgorde, zolang de effectieve termijn (plus marge) voorbij is; per batch één transactie.
             var batch = new List<(KwartierUit, string, string)>();
             while (volgende < tot && (volgende + 900) * 1000 <= nu && nu >= comb.EffectieveTermijnMs(volgende, toestand, nu) + Combinator.MargeMs)
             {
+                if (!begonnen && !(begonnen = comb.Begonnen(volgende, toestand, nu)))
+                {
+                    volgende += 900;
+                    continue;
+                }
+
                 var (uit, na) = comb.Kwartier(volgende, toestand, nu);
                 batch.Add((uit, JsonSerializer.Serialize(uit, KwartierUit.Json), na.NaarJson()));
                 if (batch.Count >= BatchGrootte)
@@ -136,6 +187,7 @@ public sealed class InstallatieDienst(RecordStore store, ILogger? log = null)
             // 3. Voorlopig: vanaf de laatste bewaarde toestand, bij elk verzoek opnieuw.
             for (var q = volgende; q < tot && (q + 900) * 1000 <= nu; q += 900)
             {
+                if (!begonnen && !(begonnen = comb.Begonnen(q, toestand, nu))) continue;
                 (var uit, toestand) = comb.Kwartier(q, toestand, nu);
                 if (q >= van) lijst.Add(uit);
             }

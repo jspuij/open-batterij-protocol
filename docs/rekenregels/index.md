@@ -150,7 +150,7 @@ De termijn is **monotoon**: een kwartier rust op de pot van het vorige, dus
 \text{termijn}_{eff}(q) = \max\bigl(\text{termijn}(q),\ \text{termijn}_{eff}(q-1)\bigr)
 \]
 
-en dat is `definitief_op` in de lees-API. Vertraging en verversing komen alleen uit records en apparaatbeschrijvingen die vóór de termijn zelf binnen waren; een te laat record kan de termijn niet meer verlengen. Een definitief kwartier verandert nooit meer: niet door een laat record, niet door een nieuwe η-tabel en niet door een nieuwe versie van de bibliotheek. Zie [Voorlopig en definitief](../knooppunt/lees-api.md#voorlopig-en-definitief) voor hoe het knooppunt dat doet.
+en dat is `definitief_op` in de lees-API. Onder de [verbintenisregel](../tijdstempels/verbintenis.md#de-regel-op-het-knooppunt) telt een record bovendien alleen als het vóór die termijn tijdig verbonden was; anders is het kwartier ongeldig met `onverbonden`. De termijn zelf verandert daardoor niet. Vertraging en verversing komen alleen uit records en apparaatbeschrijvingen die vóór de termijn zelf binnen waren; een te laat record kan de termijn niet meer verlengen. Een definitief kwartier verandert nooit meer: niet door een laat record, niet door een nieuwe η-tabel en niet door een nieuwe versie van de bibliotheek. Zie [Voorlopig en definitief](../knooppunt/lees-api.md#voorlopig-en-definitief) voor hoe het knooppunt dat doet.
 
 ## Uitvoer
 
@@ -162,7 +162,10 @@ Het bedrag aan te veel betaalde energiebelasting is
 \text{bedrag} = \frac{\sum \text{correctie}}{1000} \cdot \text{EB-tarief}
 \]
 
-met het tarief per kWh inclusief btw (voor 2027 € 0,1065).
+met het tarief per kWh inclusief btw. Voor 2027 is dat in de eerste schijf (tot 10 000 kWh per jaar) € 0,1065, ofwel € 0,0880 exclusief btw; in 2026 was het € 0,1108.
+
+!!! note "Tarief van de leverancier"
+    Reken met het tarief dat op de factuur van de leverancier staat. Rekent een leverancier in 2027 nog met het tarief van 2026, dan is elke te veel belaste kWh ook € 0,0043 duurder geweest.
 
 ## Rekenvoorbeeld
 
